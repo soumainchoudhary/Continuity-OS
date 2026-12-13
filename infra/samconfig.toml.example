@@ -1,0 +1,10 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "continuityos-dev"
+resolve_s3 = true
+s3_prefix = "continuityos-dev"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "FrontendOrigin=https://localhost DevelopmentOrigin=http://localhost:5173 BedrockModelId=anthropic.claude-3-haiku-20240307-v1:0"

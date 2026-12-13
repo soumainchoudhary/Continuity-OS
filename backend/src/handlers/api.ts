@@ -1,0 +1,544 @@
+import { randomUUID } from "node:crypto";
+import {
+  assertCanAcknowledgeHandover,
+  assertCanArchiveHandover,
+  assertCanEditHandover,
+  assertCanReadHandover,
+  assertCanShareHandover,
+} from "../domain/authorization";
+import { runGraduationSimulation } from "../domain/graduationSimulator";
+import {
+  calculateReadinessReport,
+  resolveRequirementViews,
+} from "../domain/knowledgeDebt";
+import {
+  assertValidStatusTransition,
+  validateDraftInput,
+  validateReadyToShare,
+  validateSimulationRequest,
+} from "../domain/validation";
+import type { MemoryDataStore } from "../repositories/memoryStore";
+import type { ContinuityDataStore } from "../repositories/store";
+import { AttachmentService } from "../services/attachmentService";
+import { AuthService } from "../services/authService";
+import { BedrockAiService } from "../services/bedrockService";
+import {
+  HttpError,
+  type AppMode,
+  type CreateAttachmentInput,
+  type Handover,
+  type HandoverStatus,
+} from "../types/domain";
+
+export interface ApiRequest {
+  method: string;
+  path: string;
+  query: Record<string, string | undefined>;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+  gatewayClaims?: Record<string, unknown>;
+}
+
+export interface ApiResponse {
+  statusCode: number;
+  headers?: Record<string, string>;
+  body: unknown;
+  rawBuffer?: Buffer;
+}
+
+export interface ApiDependencies {
+  mode: AppMode;
+  bedrockEnabled: boolean;
+  store: ContinuityDataStore;
+  auth: AuthService;
+  attachments: AttachmentService;
+  ai: BedrockAiService;
+}
+
+export function createApiDependencies(params: {
+  mode: AppMode;
+  bedrockEnabled: boolean;
+  store: ContinuityDataStore;
+  ai?: BedrockAiService;
+}): ApiDependencies {
+  return {
+    mode: params.mode,
+    bedrockEnabled: params.bedrockEnabled,
+    store: params.store,
+    auth: new AuthService(params.mode, params.store),
+    attachments: new AttachmentService(params.mode, params.store),
+    ai: params.ai ?? new BedrockAiService(params.bedrockEnabled),
+  };
+}
+
+function getHeader(
+  headers: Record<string, string | undefined>,
+  name: string
+): string | undefined {
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) return v;
+  }
+  return undefined;
+}
+
+function json(statusCode: number, body: unknown): ApiResponse {
+  return {
+    statusCode,
+    headers: { "content-type": "application/json" },
+    body,
+  };
+}
+
+export async function handleApiRequest(
+  req: ApiRequest,
+  deps: ApiDependencies
+): Promise<ApiResponse> {
+  const method = req.method.toUpperCase();
+  const pathOnly = req.path.split("?")[0] ?? "/";
+  const normalizedPath =
+    pathOnly.replace(/^\/api(?=\/|$)/, "").replace(/\/+$/, "") || "/";
+
+  try {
+    if (method === "OPTIONS") {
+      return { statusCode: 204, body: null };
+    }
+
+    if (method === "GET" && normalizedPath === "/health") {
+      return json(200, {
+        status: "ok",
+        mode: deps.mode,
+        bedrockEnabled: deps.bedrockEnabled,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (method === "GET" && normalizedPath === "/auth/local-accounts") {
+      if (deps.mode !== "local") {
+        throw new HttpError(403, "FORBIDDEN", "Local accounts disabled in AWS mode.");
+      }
+      return json(200, {
+        accounts: await deps.store.listMembers(),
+        mode: "local",
+      });
+    }
+
+    if (method === "POST" && normalizedPath === "/auth/local-login") {
+      if (deps.mode !== "local") {
+        throw new HttpError(403, "FORBIDDEN", "Local login disabled in AWS mode.");
+      }
+      const body = (req.body ?? {}) as { memberId?: string };
+      const members = await deps.store.listMembers();
+      const member = members.find((m) => m.member_id === body.memberId);
+      if (!member) {
+        throw new HttpError(404, "NOT_FOUND", "Fictional demo member not found.");
+      }
+      const token = deps.auth.signLocalToken(member);
+      return json(200, { token, user: member, mode: "local" });
+    }
+
+    // Authenticated routes
+    const caller = await deps.auth.authenticateBearer(
+      getHeader(req.headers, "authorization"),
+      req.gatewayClaims
+    );
+    const memberProfile = await deps.store.authorizeMember(caller);
+
+    if (method === "GET" && normalizedPath === "/auth/me") {
+      return json(200, {
+        user: {
+          userId: caller.userId,
+          member_id: memberProfile.member_id,
+          name: memberProfile.name,
+          email: memberProfile.email,
+          role_title: memberProfile.role_title,
+          designation: memberProfile.designation,
+          department_id: memberProfile.department_id,
+        },
+        members: await deps.store.listMembers(),
+        mode: deps.mode,
+      });
+    }
+
+    // Knowledge Debt & Requirements
+    if (method === "GET" && normalizedPath === "/readiness") {
+      const deptId = req.query.departmentId;
+      const snapshot = await deps.store.loadSuccessionSnapshot(deptId);
+      const scopedDepts = deptId
+        ? snapshot.departments.filter((d) => d.department_id === deptId)
+        : snapshot.departments;
+      return json(
+        200,
+        calculateReadinessReport({
+          organisationId: snapshot.organisationId,
+          organisationName: snapshot.organisationName,
+          departments: scopedDepts,
+          requirements: snapshot.requirements,
+          handovers: snapshot.handovers,
+        })
+      );
+    }
+
+    if (method === "GET" && normalizedPath === "/requirements") {
+      const deptId = req.query.departmentId;
+      const snapshot = await deps.store.loadSuccessionSnapshot(deptId);
+      return json(200, {
+        organisation_id: snapshot.organisationId,
+        organisation_name: snapshot.organisationName,
+        requirements: resolveRequirementViews({
+          departments: snapshot.departments,
+          requirements: snapshot.requirements,
+          handovers: snapshot.handovers,
+        }),
+      });
+    }
+
+    // Graduation Impact Simulator
+    if (method === "GET" && normalizedPath === "/simulator/context") {
+      const snapshot = await deps.store.loadSuccessionSnapshot();
+      return json(200, {
+        organisation_id: snapshot.organisationId,
+        organisation_name: snapshot.organisationName,
+        departments: snapshot.departments,
+        members: snapshot.members,
+        processes: snapshot.processes,
+      });
+    }
+
+    if (method === "POST" && normalizedPath === "/simulator/run") {
+      const input = validateSimulationRequest(req.body);
+      const snapshot = await deps.store.loadSuccessionSnapshot();
+      return json(
+        200,
+        runGraduationSimulation({
+          organisationId: snapshot.organisationId,
+          organisationName: snapshot.organisationName,
+          departments: snapshot.departments,
+          members: snapshot.members,
+          requirements: snapshot.requirements,
+          processes: snapshot.processes,
+          handovers: snapshot.handovers,
+          departingMemberIds: input.departing_member_ids,
+          departmentId: input.department_id,
+        })
+      );
+    }
+
+    // Handovers List & Create
+    if (normalizedPath === "/handovers") {
+      if (method === "GET") {
+        const role =
+          req.query.role === "incoming" ? "incoming" : "outgoing";
+        const status = req.query.status as HandoverStatus | undefined;
+
+        if (role === "incoming") {
+          if (status === "Draft") return json(200, []);
+          const items = status
+            ? await deps.store.listHandoversByRecipient(caller.userId, status)
+            : [
+                ...(await deps.store.listHandoversByRecipient(
+                  caller.userId,
+                  "Shared"
+                )),
+                ...(await deps.store.listHandoversByRecipient(
+                  caller.userId,
+                  "Acknowledged"
+                )),
+              ];
+          return json(200, items);
+        }
+
+        return json(
+          200,
+          await deps.store.listHandoversBySender(caller.userId, status)
+        );
+      }
+
+      if (method === "POST") {
+        const input = validateDraftInput(req.body ?? {});
+        const now = new Date().toISOString();
+        const handover: Handover = {
+          handover_id: randomUUID(),
+          title: input.title ?? "",
+          description: input.description ?? "",
+          category: input.category,
+          priority: input.priority ?? "Medium",
+          sender_user_id: caller.userId,
+          recipient_user_ids: input.recipient_user_ids ?? [],
+          status: "Draft",
+          context: input.context ?? "",
+          completed_work: input.completed_work ?? [],
+          pending_tasks: input.pending_tasks ?? [],
+          blockers: input.blockers ?? [],
+          decisions: input.decisions ?? [],
+          references: input.references ?? [],
+          requirement_ids: input.requirement_ids ?? [],
+          created_at: now,
+          updated_at: now,
+          shared_at: null,
+          acknowledged_at: null,
+        };
+
+        await deps.store.putHandover(handover);
+        await deps.store.recordActivityEvent({
+          handover_id: handover.handover_id,
+          actor_user_id: caller.userId,
+          event_type: "created",
+        });
+        return json(201, handover);
+      }
+    }
+
+    // Single Handover Get & Patch
+    const handoverMatch = normalizedPath.match(/^\/handovers\/([^/]+)$/);
+    if (handoverMatch) {
+      const handoverId = decodeURIComponent(handoverMatch[1]);
+
+      if (method === "GET") {
+        const handover = await deps.store.getHandoverById(handoverId);
+        if (!handover) {
+          throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+        }
+        assertCanReadHandover(caller.userId, handover);
+        const [allAttachments, activity] = await Promise.all([
+          deps.store.listAttachmentsByHandover(handoverId),
+          deps.store.listActivityByHandover(handoverId),
+        ]);
+        const attachments = allAttachments.filter(
+          (a) => a.status === "Committed"
+        );
+        return json(200, { handover, attachments, activity });
+      }
+
+      if (method === "PATCH") {
+        const existing = await deps.store.getHandoverById(handoverId);
+        if (!existing) {
+          throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+        }
+        assertCanEditHandover(caller.userId, existing);
+        const input = validateDraftInput(req.body ?? {});
+        const expectedUpdatedAt = input.expectedUpdatedAt ?? existing.updated_at;
+        const { expectedUpdatedAt: _ignored, ...fields } = input;
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          { ...fields, updated_at: new Date().toISOString() },
+          expectedUpdatedAt
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "updated",
+        });
+        return json(200, updated);
+      }
+    }
+
+    // Handover Actions
+    const actionMatch = normalizedPath.match(
+      /^\/handovers\/([^/]+)\/(share|acknowledge|archive|ai-summary|ai-interview|attachments)$/
+    );
+    if (actionMatch && method === "POST") {
+      const handoverId = decodeURIComponent(actionMatch[1]);
+      const action = actionMatch[2];
+      const existing = await deps.store.getHandoverById(handoverId);
+      if (!existing) {
+        throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+      }
+
+      if (action === "share") {
+        assertCanShareHandover(caller.userId, existing);
+        const body = (req.body ?? {}) as { recipient_user_ids?: unknown };
+        const nextRecipients = Array.isArray(body.recipient_user_ids)
+          ? body.recipient_user_ids.filter(
+              (x): x is string => typeof x === "string" && x.trim().length > 0
+            )
+          : existing.recipient_user_ids;
+
+        if (
+          existing.status === "Shared" &&
+          JSON.stringify(existing.recipient_user_ids) ===
+            JSON.stringify(nextRecipients)
+        ) {
+          return json(200, existing);
+        }
+
+        assertValidStatusTransition(existing.status, "Shared");
+        const candidate: Handover = {
+          ...existing,
+          recipient_user_ids: nextRecipients,
+        };
+        const validationErrors = validateReadyToShare(candidate);
+        if (validationErrors.length > 0) {
+          throw new HttpError(
+            400,
+            "VALIDATION_ERROR",
+            "Handover is missing required fields before sharing.",
+            validationErrors
+          );
+        }
+
+        const now = new Date().toISOString();
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          {
+            recipient_user_ids: nextRecipients,
+            status: "Shared",
+            shared_at: existing.shared_at ?? now,
+            updated_at: now,
+          },
+          existing.updated_at
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "shared",
+          minimal_event_metadata: { recipient_count: nextRecipients.length },
+        });
+        return json(200, updated);
+      }
+
+      if (action === "acknowledge") {
+        assertCanAcknowledgeHandover(caller.userId, existing);
+        if (existing.status === "Acknowledged" && existing.acknowledged_at) {
+          return json(200, existing);
+        }
+        const now = new Date().toISOString();
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          {
+            status: "Acknowledged",
+            acknowledged_at: now,
+            acknowledged_by: caller.userId,
+            updated_at: now,
+          },
+          existing.updated_at
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "acknowledged",
+        });
+        return json(200, updated);
+      }
+
+      if (action === "archive") {
+        assertCanArchiveHandover(caller.userId, existing);
+        if (existing.status === "Archived") {
+          return json(200, existing);
+        }
+        assertValidStatusTransition(existing.status, "Archived");
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          { status: "Archived", updated_at: new Date().toISOString() },
+          existing.updated_at
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "archived",
+        });
+        return json(200, updated);
+      }
+
+      if (action === "ai-summary") {
+        assertCanReadHandover(caller.userId, existing);
+        return json(200, await deps.ai.generateSummary(existing));
+      }
+
+      if (action === "ai-interview") {
+        assertCanEditHandover(caller.userId, existing);
+        return json(
+          200,
+          await deps.ai.conductExitInterview(existing, req.body ?? {})
+        );
+      }
+
+      if (action === "attachments") {
+        assertCanEditHandover(caller.userId, existing);
+        const input = (req.body ?? {}) as CreateAttachmentInput;
+        const created = await deps.attachments.createPendingUpload({
+          handoverId,
+          uploadedBy: caller.userId,
+          input,
+        });
+        return json(201, created);
+      }
+    }
+
+    // Attachment Commit & Download
+    const commitMatch = normalizedPath.match(
+      /^\/handovers\/([^/]+)\/attachments\/([^/]+)\/commit$/
+    );
+    if (commitMatch && method === "POST") {
+      const handoverId = decodeURIComponent(commitMatch[1]);
+      const attachmentId = decodeURIComponent(commitMatch[2]);
+      const existing = await deps.store.getHandoverById(handoverId);
+      if (!existing) {
+        throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+      }
+      assertCanEditHandover(caller.userId, existing);
+      const committed = await deps.attachments.verifyAndCommitUpload({
+        handoverId,
+        attachmentId,
+        actorUserId: caller.userId,
+      });
+      return json(200, { attachment: committed });
+    }
+
+    const attGetMatch = normalizedPath.match(
+      /^\/handovers\/([^/]+)\/attachments\/([^/]+)(?:\/(content))?$/
+    );
+    if (attGetMatch && method === "GET") {
+      const handoverId = decodeURIComponent(attGetMatch[1]);
+      const attachmentId = decodeURIComponent(attGetMatch[2]);
+      const isContent = attGetMatch[3] === "content";
+
+      const handover = await deps.store.getHandoverById(handoverId);
+      if (!handover) {
+        throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+      }
+      assertCanReadHandover(caller.userId, handover);
+      const attachment = await deps.store.getAttachmentById(
+        handoverId,
+        attachmentId
+      );
+      if (!attachment) {
+        throw new HttpError(404, "NOT_FOUND", "Attachment not found.");
+      }
+      if (!isContent) {
+        return json(200, await deps.attachments.getDownloadInfo(attachment));
+      }
+      if (attachment.status !== "Committed") {
+        throw new HttpError(409, "ATTACHMENT_NOT_COMMITTED", "Not committed.");
+      }
+      const mem = deps.store as MemoryDataStore;
+      const buf =
+        mem.localAttachmentBytes?.get(attachment.s3_object_key) ??
+        Buffer.from(`Fictional attachment: ${attachment.file_name}\n`, "utf8");
+      return {
+        statusCode: 200,
+        headers: {
+          "content-type": attachment.content_type,
+          "content-disposition": `attachment; filename="${attachment.file_name}"`,
+        },
+        body: null,
+        rawBuffer: buf,
+      };
+    }
+
+    return json(404, {
+      error: "NOT_FOUND",
+      message: `Route not found: ${method} ${normalizedPath}`,
+    });
+  } catch (err: unknown) {
+    if (err instanceof HttpError) {
+      return json(err.statusCode, {
+        error: err.code,
+        message: err.message,
+        ...(err.details ? { details: err.details } : {}),
+      });
+    }
+    const message = err instanceof Error ? err.message : "Internal server error.";
+    return json(500, { error: "INTERNAL_ERROR", message });
+  }
+}

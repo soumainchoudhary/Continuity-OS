@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { apiClient, setActiveApiMode } from "./api/client";
+import { getAuthToken, signOutSession } from "./auth/cognito";
+import { appConfig } from "./auth/config";
+import { AppShell } from "./components/AppShell";
+import { DashboardPage } from "./pages/DashboardPage";
+import { HandoverDetailPage } from "./pages/HandoverDetailPage";
+import { HandoverFormPage } from "./pages/HandoverFormPage";
+import { KnowledgeVaultPage } from "./pages/KnowledgeVaultPage";
+import { SignInPage } from "./pages/SignInPage";
+import { SimulatorPage } from "./pages/SimulatorPage";
+import type { AppMode, SuccessionMember } from "./types/api";
+
+export function App() {
+  const [mode, setMode] = useState<AppMode>(appConfig.mode);
+  const [bedrockEnabled, setBedrockEnabled] = useState(false);
+  const [user, setUser] = useState<(SuccessionMember & { userId: string }) | null>(
+    null
+  );
+  const [members, setMembers] = useState<SuccessionMember[]>([]);
+  const [booting, setBooting] = useState(true);
+
+  const loadSession = useCallback(async () => {
+    let detectedMode: AppMode = appConfig.mode;
+    try {
+      const health = await apiClient.health();
+      detectedMode = health.mode;
+      setMode(health.mode);
+      setActiveApiMode(health.mode);
+      setBedrockEnabled(health.bedrockEnabled);
+    } catch {
+      // Keep configured VITE_APP_MODE when health is unreachable
+    }
+
+    const token = await getAuthToken(detectedMode).catch(() => null);
+    if (!token) {
+      setUser(null);
+      setBooting(false);
+      return;
+    }
+
+    try {
+      const me = await apiClient.me();
+      setUser(me.user);
+      setMembers(me.members);
+      setMode(me.mode);
+      setActiveApiMode(me.mode);
+    } catch {
+      await signOutSession(detectedMode).catch(() => undefined);
+      setUser(null);
+    } finally {
+      setBooting(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSession();
+  }, [loadSession]);
+
+  async function handleSwitchLocalUser(memberId: string) {
+    await apiClient.localLogin(memberId);
+    await loadSession();
+  }
+
+  async function handleSignOut() {
+    await signOutSession(mode);
+    setUser(null);
+  }
+
+  if (booting) {
+    return (
+      <div className="signin-wrap">
+        <p>Initialising ContinuityOS...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <SignInPage mode={mode} onSignedIn={loadSession} />;
+  }
+
+  return (
+    <BrowserRouter>
+      <AppShell
+        user={user}
+        members={members}
+        mode={mode}
+        bedrockEnabled={bedrockEnabled}
+        onSwitchLocalUser={
+          mode === "local"
+            ? (id) => void handleSwitchLocalUser(id)
+            : undefined
+        }
+        onSignOut={() => void handleSignOut()}
+      >
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route
+            path="/vault"
+            element={<KnowledgeVaultPage members={members} />}
+          />
+          <Route
+            path="/handovers/new"
+            element={
+              <HandoverFormPage
+                currentUserId={user.userId}
+                members={members}
+              />
+            }
+          />
+          <Route
+            path="/handovers/:handoverId/edit"
+            element={
+              <HandoverFormPage
+                currentUserId={user.userId}
+                members={members}
+              />
+            }
+          />
+          <Route
+            path="/handovers/:handoverId"
+            element={
+              <HandoverDetailPage
+                currentUserId={user.userId}
+                members={members}
+              />
+            }
+          />
+          <Route path="/simulator" element={<SimulatorPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+    </BrowserRouter>
+  );
+}
+
+export default App;

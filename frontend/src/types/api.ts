@@ -1,0 +1,291 @@
+export type AppMode = "local" | "aws";
+
+export type HandoverStatus = "Draft" | "Shared" | "Acknowledged" | "Archived";
+export type HandoverPriority = "Low" | "Medium" | "High" | "Critical";
+export type RequirementLifecycleStatus = "Missing" | HandoverStatus;
+export type RiskLevel =
+  | "critical"
+  | "high"
+  | "moderate"
+  | "ready"
+  | "not_configured";
+
+export interface PendingTask {
+  id: string;
+  title: string;
+  description: string;
+  status: "Pending" | "In Progress" | "Blocked" | "Done";
+  due_date: string | null;
+  owner?: string | null;
+}
+
+export interface ReferenceLink {
+  label: string;
+  url: string;
+}
+
+export interface Handover {
+  handover_id: string;
+  title: string;
+  description: string;
+  category?: string;
+  priority?: HandoverPriority;
+  sender_user_id: string;
+  recipient_user_ids: string[];
+  status: HandoverStatus;
+  context: string;
+  completed_work: string[];
+  pending_tasks: PendingTask[];
+  blockers: string[];
+  decisions: string[];
+  references: ReferenceLink[];
+  requirement_ids?: string[];
+  created_at: string;
+  updated_at: string;
+  shared_at: string | null;
+  acknowledged_at: string | null;
+  acknowledged_by?: string | null;
+}
+
+export interface Attachment {
+  attachment_id: string;
+  handover_id: string;
+  s3_object_key: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  uploaded_by: string;
+  uploaded_at: string;
+  status: "PendingUpload" | "Committed";
+}
+
+export interface ActivityEvent {
+  event_id: string;
+  handover_id: string;
+  actor_user_id: string;
+  event_type:
+    | "created"
+    | "updated"
+    | "shared"
+    | "acknowledged"
+    | "archived"
+    | "attachment_added";
+  event_timestamp: string;
+  minimal_event_metadata?: Record<string, string | number | boolean>;
+}
+
+export interface HandoverDetailResponse {
+  handover: Handover;
+  attachments: Attachment[];
+  activity: ActivityEvent[];
+}
+
+export interface CreateOrUpdateHandoverInput {
+  title?: string;
+  description?: string;
+  category?: string;
+  priority?: HandoverPriority;
+  recipient_user_ids?: string[];
+  context?: string;
+  completed_work?: string[];
+  pending_tasks?: PendingTask[];
+  blockers?: string[];
+  decisions?: string[];
+  references?: ReferenceLink[];
+  requirement_ids?: string[];
+  expectedUpdatedAt?: string;
+}
+
+export interface AiSummaryOutput {
+  summary: string;
+  completed_work: string[];
+  pending_tasks: Array<{
+    title: string;
+    description: string;
+    due_date: string | null;
+    confidence?: number;
+  }>;
+  blockers: string[];
+  decisions: string[];
+  open_questions: string[];
+  missing_information: string[];
+}
+
+export interface InterviewTurn {
+  question: string;
+  answer: string;
+}
+
+export interface AiExitInterviewRequest {
+  category: string;
+  requirements: Array<{
+    requirement_id: string;
+    label: string;
+    importance?: "Required" | "Recommended";
+    criticality?: "Low" | "Medium" | "High" | "Critical";
+  }>;
+  currentAnswer: string;
+  history: InterviewTurn[];
+  finishRequested?: boolean;
+}
+
+export interface AiExitInterviewResponse {
+  status: "continue" | "ready_for_review";
+  nextQuestion: string | null;
+  summary: string;
+  knowledgeItems: Array<{
+    title: string;
+    requirement_id: string | null;
+    content: string;
+    source_turn_index: number;
+  }>;
+  missingRequirements: Array<{
+    requirement_id: string;
+    reason: string;
+    suggested_follow_up: string | null;
+  }>;
+  warnings: string[];
+  source?: "bedrock" | "local_mock";
+  modelId?: string;
+}
+
+export interface SuccessionMember {
+  member_id: string;
+  organisation_id: string;
+  name: string;
+  email: string;
+  role_title: string;
+  designation: "outgoing" | "incoming" | "coordinator";
+  department_id: string;
+  cognito_sub: string | null;
+}
+
+export interface Department {
+  department_id: string;
+  name: string;
+  description: string;
+}
+
+export interface KnowledgeRequirementView {
+  requirement_id: string;
+  department_id: string;
+  department_name: string;
+  title: string;
+  description: string;
+  weight: number;
+  critical: boolean;
+  handover_id: string | null;
+  status: RequirementLifecycleStatus;
+  acknowledged: boolean;
+  resolved_handover_id: string | null;
+}
+
+export interface DepartmentReadiness {
+  department_id: string;
+  department_name: string;
+  configured: boolean;
+  total_weight: number;
+  acknowledged_weight: number;
+  readiness_score: number | null;
+  knowledge_debt: number | null;
+  risk_level: RiskLevel;
+  requirement_count: number;
+  acknowledged_count: number;
+  missing_critical_count: number;
+}
+
+export interface RecommendedAction {
+  action_id: string;
+  priority: "critical" | "high" | "moderate";
+  title: string;
+  description: string;
+  department_id: string;
+  requirement_id?: string;
+  handover_id?: string | null;
+}
+
+export interface ReadinessReport {
+  organisation_id: string;
+  organisation_name: string;
+  configured: boolean;
+  overall_readiness: number | null;
+  knowledge_debt: number | null;
+  risk_level: RiskLevel;
+  total_weight: number;
+  acknowledged_weight: number;
+  formula: string;
+  departments: DepartmentReadiness[];
+  missing_critical_requirements: KnowledgeRequirementView[];
+  recommended_next_actions: RecommendedAction[];
+  calculated_at: string;
+}
+
+export interface OperationalProcess {
+  process_id: string;
+  name: string;
+  description: string;
+  department_id: string;
+  responsible_member_id: string;
+  assigned_successor_id: string | null;
+  required_requirement_ids: string[];
+}
+
+export interface SimulatorContextResponse {
+  organisation_id: string;
+  organisation_name: string;
+  departments: Department[];
+  members: SuccessionMember[];
+  processes: OperationalProcess[];
+}
+
+export interface SimulationRequest {
+  departing_member_ids: string[];
+  department_id?: string;
+}
+
+export interface AffectedProcessResult {
+  process_id: string;
+  process_name: string;
+  department_id: string;
+  department_name: string;
+  responsible_member_id: string;
+  responsible_member_name: string;
+  assigned_successor_id: string | null;
+  assigned_successor_name: string | null;
+  at_risk: boolean;
+  severity: "critical" | "high" | "safe";
+  reasons: Array<{
+    code: string;
+    explanation: string;
+    requirement_id?: string;
+    handover_id?: string | null;
+  }>;
+  recommended_tasks: Array<{
+    title: string;
+    requirement_id?: string;
+    handover_id?: string | null;
+  }>;
+}
+
+export interface SimulationResult {
+  scope_department_id: string | null;
+  departing_member_ids: string[];
+  current_operational_readiness: number;
+  projected_operational_readiness: number;
+  current_knowledge_readiness: number | null;
+  projected_knowledge_readiness: number | null;
+  survived_acknowledged_count: number;
+  affected_processes: AffectedProcessResult[];
+  missing_knowledge_dependencies: KnowledgeRequirementView[];
+  unassigned_responsibilities: Array<{
+    process_id: string;
+    process_name: string;
+    departing_member_name: string;
+  }>;
+  unacknowledged_transfers: Array<{
+    requirement_id: string;
+    title: string;
+    handover_id: string | null;
+  }>;
+  recommended_corrective_actions: RecommendedAction[];
+}

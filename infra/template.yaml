@@ -1,0 +1,314 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: ContinuityOS - Institutional Memory & Succession Intelligence (AWS CodeQuest 2026 Track 7)
+
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Description: Approved HTTPS web origin without trailing slash
+    Default: https://localhost
+    AllowedPattern: '^https://[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]{1,5})?$|^https://localhost$'
+  DevelopmentOrigin:
+    Type: String
+    Description: Optional local Vite origin for development stack
+    Default: ''
+    AllowedValues:
+      - ''
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+  BedrockModelId:
+    Type: String
+    Description: Approved Bedrock model ID (leave empty to disable Bedrock invocation permissions)
+    Default: ''
+    AllowedPattern: '^$|^anthropic\.claude-[A-Za-z0-9.-]+:[0-9]+$'
+
+Conditions:
+  IncludeDevelopmentOrigin: !Not [!Equals [!Ref DevelopmentOrigin, '']]
+  EnableBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 20
+    MemorySize: 256
+    LoggingConfig:
+      LogGroup: !Ref FunctionLogs
+    Tags:
+      Project: ContinuityOS
+    Environment:
+      Variables:
+        APP_MODE: aws
+        HANDOVERS_TABLE: !Ref HandoversTable
+        ATTACHMENTS_TABLE: !Ref AttachmentsTable
+        ACTIVITY_TABLE: !Ref ActivityTable
+        SUCCESSION_TABLE: !Ref SuccessionTable
+        ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
+        COGNITO_USER_POOL_ID: !Ref UserPool
+        COGNITO_CLIENT_ID: !Ref UserPoolClient
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+Resources:
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/continuityos/${AWS::StackName}/functions'
+      RetentionInDays: 7
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTier: LITE
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AutoVerifiedAttributes:
+        - email
+      UsernameAttributes:
+        - email
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: HandoverVaultWebClient
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 30
+      IdTokenValidity: 30
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      RouteSettings:
+        'POST /handovers/{handoverId}/ai-summary':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+        'POST /handovers/{handoverId}/ai-interview':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendOrigin
+          - !If [IncludeDevelopmentOrigin, !Ref DevelopmentOrigin, !Ref 'AWS::NoValue']
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+      Auth:
+        DefaultAuthorizer: CognitoJwtAuthorizer
+        Authorizers:
+          CognitoJwtAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            AuthorizationScopes:
+              - aws.cognito.signin.user.admin
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+              audience:
+                - !Ref UserPoolClient
+
+  HandoversTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: handover_id
+          AttributeType: S
+        - AttributeName: sender_user_id
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+      KeySchema:
+        - AttributeName: handover_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: SenderIndex
+          KeySchema:
+            - AttributeName: sender_user_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: StatusIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  AttachmentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: handover_id
+          AttributeType: S
+        - AttributeName: attachment_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: handover_id
+          KeyType: HASH
+        - AttributeName: attachment_id
+          KeyType: RANGE
+
+  ActivityTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: handover_id
+          AttributeType: S
+        - AttributeName: event_timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: handover_id
+          KeyType: HASH
+        - AttributeName: event_timestamp
+          KeyType: RANGE
+
+  SuccessionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+  AttachmentsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref FrontendOrigin
+              - !If [IncludeDevelopmentOrigin, !Ref DevelopmentOrigin, !Ref 'AWS::NoValue']
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedHeaders: [Content-Type]
+            MaxAge: 300
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  AttachmentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AttachmentsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt AttachmentsBucket.Arn
+              - !Sub '${AttachmentsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+                aws:PrincipalIsAWSService: 'false'
+
+  ContinuityOSApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: dist/lambda.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt HandoversTable.Arn
+                - !Sub '${HandoversTable.Arn}/index/*'
+                - !GetAtt AttachmentsTable.Arn
+                - !GetAtt ActivityTable.Arn
+                - !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+              Resource: !Sub '${AttachmentsBucket.Arn}/*'
+            - !If
+              - EnableBedrock
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:Converse
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+              - !Ref 'AWS::NoValue'
+      Events:
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        ApiGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: GET
+        ApiPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: POST
+        ApiPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: PATCH
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API Gateway endpoint URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  HandoversTableName:
+    Value: !Ref HandoversTable
+  SuccessionTableName:
+    Value: !Ref SuccessionTable
+  AttachmentsBucketName:
+    Value: !Ref AttachmentsBucket

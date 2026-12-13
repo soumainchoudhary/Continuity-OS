@@ -1,0 +1,241 @@
+import { getAuthToken, setLocalToken } from "../auth/cognito";
+import { appConfig } from "../auth/config";
+import type {
+  AiExitInterviewRequest,
+  AiExitInterviewResponse,
+  AiSummaryOutput,
+  AppMode,
+  Attachment,
+  CreateOrUpdateHandoverInput,
+  Handover,
+  HandoverDetailResponse,
+  KnowledgeRequirementView,
+  ReadinessReport,
+  SimulationRequest,
+  SimulationResult,
+  SimulatorContextResponse,
+  SuccessionMember,
+} from "../types/api";
+
+export class ApiRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+let activeMode: AppMode = appConfig.mode;
+
+export function setActiveApiMode(mode: AppMode) {
+  activeMode = mode;
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  requireAuth = true
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (requireAuth) {
+    const token = await getAuthToken(activeMode);
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
+  const res = await fetch(`${appConfig.apiBaseUrl}${path}`, {
+    ...options,
+    headers,
+    cache: "no-store",
+  });
+
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+
+  if (!res.ok) {
+    throw new ApiRequestError(
+      res.status,
+      body?.error ?? `HTTP_${res.status}`,
+      body?.message ?? `Request failed (${res.status})`
+    );
+  }
+  return body as T;
+}
+
+export const apiClient = {
+  health() {
+    return apiRequest<{
+      status: string;
+      mode: AppMode;
+      bedrockEnabled: boolean;
+      timestamp: string;
+    }>("/health", {}, false);
+  },
+
+  listLocalAccounts() {
+    return apiRequest<{ accounts: SuccessionMember[]; mode: "local" }>(
+      "/auth/local-accounts",
+      {},
+      false
+    );
+  },
+
+  async localLogin(memberId: string) {
+    const res = await apiRequest<{
+      token: string;
+      user: SuccessionMember;
+      mode: "local";
+    }>(
+      "/auth/local-login",
+      {
+        method: "POST",
+        body: JSON.stringify({ memberId }),
+      },
+      false
+    );
+    setLocalToken(res.token);
+    return res;
+  },
+
+  me() {
+    return apiRequest<{
+      user: SuccessionMember & { userId: string };
+      members: SuccessionMember[];
+      mode: AppMode;
+    }>("/auth/me");
+  },
+
+  getReadiness(departmentId?: string) {
+    const qs = departmentId
+      ? `?departmentId=${encodeURIComponent(departmentId)}`
+      : "";
+    return apiRequest<ReadinessReport>(`/readiness${qs}`);
+  },
+
+  async getRequirements(departmentId?: string) {
+    const qs = departmentId
+      ? `?departmentId=${encodeURIComponent(departmentId)}`
+      : "";
+    const res = await apiRequest<{ requirements: KnowledgeRequirementView[] }>(
+      `/requirements${qs}`
+    );
+    return res.requirements;
+  },
+
+  getSimulatorContext() {
+    return apiRequest<SimulatorContextResponse>("/simulator/context");
+  },
+
+  runGraduationSimulation(req: SimulationRequest) {
+    return apiRequest<SimulationResult>("/simulator/run", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  },
+
+  listHandovers(role: "incoming" | "outgoing") {
+    return apiRequest<Handover[]>(`/handovers?role=${role}`);
+  },
+
+  getHandoverDetail(handoverId: string) {
+    return apiRequest<HandoverDetailResponse>(
+      `/handovers/${encodeURIComponent(handoverId)}`
+    );
+  },
+
+  createHandover(input: CreateOrUpdateHandoverInput) {
+    return apiRequest<Handover>("/handovers", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateHandover(handoverId: string, input: CreateOrUpdateHandoverInput) {
+    return apiRequest<Handover>(`/handovers/${encodeURIComponent(handoverId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  shareHandover(handoverId: string, recipientUserIds: string[]) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/share`,
+      {
+        method: "POST",
+        body: JSON.stringify({ recipient_user_ids: recipientUserIds }),
+      }
+    );
+  },
+
+  acknowledgeHandover(handoverId: string) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/acknowledge`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+
+  archiveHandover(handoverId: string) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/archive`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+
+  requestAiSummary(handoverId: string) {
+    return apiRequest<AiSummaryOutput>(
+      `/handovers/${encodeURIComponent(handoverId)}/ai-summary`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+
+  submitAiExitInterviewTurn(
+    handoverId: string,
+    payload: AiExitInterviewRequest
+  ) {
+    return apiRequest<AiExitInterviewResponse>(
+      `/handovers/${encodeURIComponent(handoverId)}/ai-interview`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  createAttachmentUpload(
+    handoverId: string,
+    payload: {
+      file_name: string;
+      content_type: string;
+      size_bytes: number;
+      content_base64?: string;
+    }
+  ) {
+    return apiRequest<{ attachment: Attachment; upload_url: string }>(
+      `/handovers/${encodeURIComponent(handoverId)}/attachments`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  commitAttachmentUpload(handoverId: string, attachmentId: string) {
+    return apiRequest<{ attachment: Attachment }>(
+      `/handovers/${encodeURIComponent(handoverId)}/attachments/${encodeURIComponent(attachmentId)}/commit`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+
+  getAttachmentDownload(handoverId: string, attachmentId: string) {
+    return apiRequest<{ download_url: string; attachment: Attachment }>(
+      `/handovers/${encodeURIComponent(handoverId)}/attachments/${encodeURIComponent(attachmentId)}`
+    );
+  },
+};
