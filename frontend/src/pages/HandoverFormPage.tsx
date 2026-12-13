@@ -211,7 +211,8 @@ export function HandoverFormPage({
 
   if (loading) {
     return (
-      <div className="card">
+      <div className="card loading-panel">
+        <div className="loading-bar" aria-hidden="true" />
         <p>Loading handover editor...</p>
       </div>
     );
@@ -352,24 +353,31 @@ export function HandoverFormPage({
             <code>requirement_ids</code>)
           </small>
           <div className="checkbox-grid">
-            {requirements.map((req) => (
-              <label key={req.requirement_id} className="check-card">
-                <input
-                  type="checkbox"
-                  checked={selectedReqIds.includes(req.requirement_id)}
-                  onChange={() => toggleRequirement(req.requirement_id)}
-                />
-                <div>
-                  <strong style={{ fontSize: "0.84rem" }}>{req.title}</strong>
+            {requirements.map((req) => {
+              const checked = selectedReqIds.includes(req.requirement_id);
+              return (
+                <label
+                  key={req.requirement_id}
+                  className="check-card"
+                  data-selected={checked}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleRequirement(req.requirement_id)}
+                  />
                   <div>
-                    <small>
-                      {req.department_name} &middot; {req.weight} pts (
-                      {req.status})
-                    </small>
+                    <strong style={{ fontSize: "0.84rem" }}>{req.title}</strong>
+                    <div>
+                      <small>
+                        {req.department_name} &middot; {req.weight} pts (
+                        {req.status})
+                      </small>
+                    </div>
                   </div>
-                </div>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
         </div>
 

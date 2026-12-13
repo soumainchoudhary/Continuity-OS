@@ -177,7 +177,7 @@ export function ExitInterviewPanel({
       {response && (
         <div
           className="stack"
-          style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}
+          style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14 }}
         >
           {response.warnings.length > 0 && (
             <div className="alert-warn">
@@ -198,16 +198,7 @@ export function ExitInterviewPanel({
                 Identified Missing Knowledge &amp; Follow-Ups
               </strong>
               {response.missingRequirements.map((mr, i) => (
-                <div
-                  key={i}
-                  className="row-between"
-                  style={{
-                    padding: 10,
-                    border: "1px solid #bfdbfe",
-                    borderRadius: 8,
-                    background: "#eff6ff",
-                  }}
-                >
+                <div key={i} className="dept-row row-between">
                   <div>
                     <strong style={{ fontSize: "0.86rem" }}>
                       {mr.suggested_follow_up ?? mr.reason}
@@ -221,7 +212,7 @@ export function ExitInterviewPanel({
                   {mr.suggested_follow_up && (
                     <button
                       type="button"
-                      className="secondary"
+                      className="secondary btn-sm"
                       onClick={() => setQuestionPrompt(mr.suggested_follow_up!)}
                     >
                       Answer Next
@@ -240,12 +231,7 @@ export function ExitInterviewPanel({
               {response.knowledgeItems.map((item, idx) => (
                 <div
                   key={idx}
-                  style={{
-                    padding: 12,
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                  }}
-                  className="stack"
+                  className="dept-row stack"
                 >
                   <label
                     style={{

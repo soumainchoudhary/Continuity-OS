@@ -52,33 +52,52 @@ export function KnowledgeDebtPanel({
       </div>
 
       <div className="grid-kpis">
-        <div className="card">
+        <div className="card card-powder">
           <div className="eyebrow">Overall Readiness</div>
           <div className="kpi-value">
             {report.overall_readiness !== null
               ? `${report.overall_readiness}%`
               : "Not Configured"}
           </div>
+          {report.overall_readiness !== null && (
+            <div
+              className="bar-track"
+              role="progressbar"
+              aria-valuenow={report.overall_readiness}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Overall Readiness"
+            >
+              <div
+                className="bar-fill"
+                data-risk={report.risk_level}
+                style={{ width: `${report.overall_readiness}%` }}
+              />
+            </div>
+          )}
           <span
             className="badge"
             data-risk={report.risk_level}
-            style={{ marginTop: 8 }}
+            style={{ marginTop: 10 }}
           >
             {RISK_LABEL[report.risk_level]}
           </span>
         </div>
 
-        <div className="card">
+        <div className="card card-peach">
           <div className="eyebrow">Knowledge Debt</div>
-          <div className="kpi-value" style={{ color: "var(--warning)" }}>
+          <div className="kpi-value" style={{ color: "var(--peach-text)" }}>
             {report.knowledge_debt !== null
               ? `${report.knowledge_debt}%`
               : "N/A"}
           </div>
-          <small>Unacknowledged operational burden</small>
+          <small>
+            Unacknowledged operational burden ({report.acknowledged_weight}/
+            {report.total_weight} pts acknowledged)
+          </small>
         </div>
 
-        <div className="card">
+        <div className="card card-critical">
           <div className="eyebrow">Critical Gaps</div>
           <div className="kpi-value" style={{ color: "var(--critical)" }}>
             {report.missing_critical_requirements.length}
@@ -87,85 +106,87 @@ export function KnowledgeDebtPanel({
         </div>
       </div>
 
-      <div className="card" style={{ background: "#f1f5f9" }}>
+      <div className="formula-well">
         <strong>Formula:</strong> {report.formula}
       </div>
 
       <div className="card stack">
         <h2>Department Readiness Breakdown</h2>
-        {report.departments.map((dept) => (
-          <div key={dept.department_id}>
-            <div className="row-between">
-              <div>
-                <strong>{dept.department_name}</strong>{" "}
-                <span className="badge" data-risk={dept.risk_level}>
-                  {RISK_LABEL[dept.risk_level]}
-                </span>
+        <div className="stack">
+          {report.departments.map((dept) => (
+            <div key={dept.department_id} className="dept-row">
+              <div className="row-between">
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <strong>{dept.department_name}</strong>
+                  <span className="badge" data-risk={dept.risk_level}>
+                    {RISK_LABEL[dept.risk_level]}
+                  </span>
+                </div>
+                <small style={{ fontWeight: 600, color: "var(--text-muted)" }}>
+                  {dept.readiness_score !== null
+                    ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
+                    : "Not Configured"}
+                </small>
               </div>
-              <small>
-                {dept.readiness_score !== null
-                  ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
-                  : "Not Configured"}
-              </small>
+              <div className="bar-track">
+                <div
+                  className="bar-fill"
+                  data-risk={dept.risk_level}
+                  style={{ width: `${dept.readiness_score ?? 0}%` }}
+                />
+              </div>
             </div>
-            <div className="bar-track">
-              <div
-                className="bar-fill"
-                data-risk={dept.risk_level}
-                style={{ width: `${dept.readiness_score ?? 0}%` }}
-              />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className="card stack">
-        <h2>Unacknowledged Critical Knowledge Gaps</h2>
+        <h2>
+          Unacknowledged Critical Knowledge Gaps (
+          {report.missing_critical_requirements.length})
+        </h2>
         {report.missing_critical_requirements.length === 0 ? (
           <p>All critical operational requirements are acknowledged.</p>
         ) : (
-          report.missing_critical_requirements.map((req) => (
-            <div
-              key={req.requirement_id}
-              className="row-between"
-              style={{
-                padding: 12,
-                borderRadius: 10,
-                border: "1px solid #fecaca",
-                background: "#fef2f2",
-              }}
-            >
-              <div>
-                <strong>{req.title}</strong>
+          <div className="stack">
+            {report.missing_critical_requirements.map((req) => (
+              <div key={req.requirement_id} className="gap-item">
                 <div>
-                  <small>
-                    {req.department_name} &middot; Weight: {req.weight} pts
-                    &middot; Status: <strong>{req.status}</strong>
-                  </small>
+                  <strong>{req.title}</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                    <small>{req.department_name}</small>
+                    <small>&middot;</small>
+                    <small>{req.weight} pts</small>
+                    <span className="badge" data-status={req.status}>
+                      {req.status}
+                    </span>
+                  </div>
                 </div>
+                {req.resolved_handover_id ? (
+                  <button
+                    type="button"
+                    className="secondary btn-sm"
+                    onClick={() => onOpenHandover(req.resolved_handover_id!)}
+                  >
+                    Review Handover
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() =>
+                      onCreateForRequirement(
+                        req.department_id,
+                        req.requirement_id
+                      )
+                    }
+                  >
+                    Create Handover
+                  </button>
+                )}
               </div>
-              {req.resolved_handover_id ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenHandover(req.resolved_handover_id!)}
-                >
-                  Review Handover
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onCreateForRequirement(
-                      req.department_id,
-                      req.requirement_id
-                    )
-                  }
-                >
-                  Create Handover
-                </button>
-              )}
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
@@ -174,7 +195,7 @@ export function KnowledgeDebtPanel({
           <h2>Required Knowledge Checklist ({visibleReqs.length})</h2>
           <select
             aria-label="Filter requirements by department"
-            style={{ width: "auto", minWidth: 200 }}
+            style={{ width: "auto", minWidth: 220 }}
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
           >
@@ -208,27 +229,34 @@ export function KnowledgeDebtPanel({
                       <small>{req.description}</small>
                     </div>
                   </td>
-                  <td>{req.department_name}</td>
-                  <td>{req.weight}</td>
-                  <td>{req.critical ? "Critical" : "Standard"}</td>
-                  <td>
+                  <td className="cell-nowrap">{req.department_name}</td>
+                  <td className="cell-nowrap">{req.weight} pts</td>
+                  <td className="cell-nowrap">
+                    <span
+                      className="badge"
+                      data-status={req.critical ? "Draft" : "Archived"}
+                    >
+                      {req.critical ? "Critical" : "Standard"}
+                    </span>
+                  </td>
+                  <td className="cell-nowrap">
                     <span className="badge" data-status={req.status}>
                       {req.status}
                     </span>
                   </td>
-                  <td>
+                  <td className="cell-nowrap">
                     {req.resolved_handover_id ? (
                       <button
                         type="button"
-                        className="quiet"
+                        className="secondary btn-sm"
                         onClick={() => onOpenHandover(req.resolved_handover_id!)}
                       >
-                        Open
+                        Open Handover
                       </button>
                     ) : (
                       <button
                         type="button"
-                        className="quiet"
+                        className="quiet btn-sm"
                         onClick={() =>
                           onCreateForRequirement(
                             req.department_id,
@@ -236,7 +264,7 @@ export function KnowledgeDebtPanel({
                           )
                         }
                       >
-                        Create
+                        Create Handover
                       </button>
                     )}
                   </td>

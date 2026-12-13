@@ -47,7 +47,8 @@ export function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="card">
+      <div className="card loading-panel">
+        <div className="loading-bar" aria-hidden="true" />
         <p>Calculating deterministic Knowledge Debt metrics...</p>
       </div>
     );

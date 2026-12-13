@@ -70,35 +70,35 @@ export function KnowledgeVaultPage({
 
       <div className="card stack">
         <div className="row-between">
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="tabs-well" role="group" aria-label="Handover view">
             <button
               type="button"
-              className={tab === "incoming" ? "" : "secondary"}
+              aria-pressed={tab === "incoming"}
               onClick={() => setTab("incoming")}
             >
               Incoming (Assigned to Me)
             </button>
             <button
               type="button"
-              className={tab === "outgoing" ? "" : "secondary"}
+              aria-pressed={tab === "outgoing"}
               onClick={() => setTab("outgoing")}
             >
               Outgoing (Created by Me)
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div className="vault-filters">
             <input
               type="text"
               placeholder="Search handovers..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 200 }}
+              style={{ width: 210 }}
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: 160 }}
+              style={{ width: 170 }}
             >
               <option value="">All Statuses</option>
               <option value="Draft">Draft</option>
@@ -111,9 +111,14 @@ export function KnowledgeVaultPage({
 
         {error && <div className="alert-error">{error}</div>}
         {loading ? (
-          <p>Loading {tab} handovers...</p>
+          <div className="loading-panel">
+            <div className="loading-bar" aria-hidden="true" />
+            <p>Loading {tab} handovers...</p>
+          </div>
         ) : filtered.length === 0 ? (
-          <p>No {tab} handovers match the current filter.</p>
+          <div className="loading-panel">
+            <p>No {tab} handovers match the current filter.</p>
+          </div>
         ) : (
           <div className="table-wrap">
             <table>
@@ -132,7 +137,7 @@ export function KnowledgeVaultPage({
                     <td>
                       <Link
                         to={`/handovers/${encodeURIComponent(h.handover_id)}`}
-                        style={{ fontWeight: 600, color: "var(--accent)" }}
+                        style={{ fontWeight: 650, color: "var(--accent)" }}
                       >
                         {h.title || "(Untitled draft)"}
                       </Link>
@@ -140,19 +145,21 @@ export function KnowledgeVaultPage({
                         <small>{h.description}</small>
                       </div>
                     </td>
-                    <td>{h.category ?? "General"}</td>
-                    <td>
+                    <td className="cell-nowrap">{h.category ?? "General"}</td>
+                    <td className="cell-nowrap">
                       {tab === "incoming"
                         ? memberName(h.sender_user_id)
                         : h.recipient_user_ids.map(memberName).join(", ") ||
                           "Unassigned"}
                     </td>
-                    <td>
+                    <td className="cell-nowrap">
                       <span className="badge" data-status={h.status}>
                         {h.status}
                       </span>
                     </td>
-                    <td>{new Date(h.updated_at).toLocaleDateString()}</td>
+                    <td className="cell-nowrap">
+                      {new Date(h.updated_at).toLocaleDateString()}
+                    </td>
                   </tr>
                 ))}
               </tbody>
