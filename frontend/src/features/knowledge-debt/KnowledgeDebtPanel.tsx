@@ -112,22 +112,20 @@ export function KnowledgeDebtPanel({
 
       <div className="card stack">
         <h2>Department Readiness Breakdown</h2>
-        <div className="stack">
+        <div className="dept-grid">
           {report.departments.map((dept) => (
             <div key={dept.department_id} className="dept-row">
               <div className="row-between">
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <strong>{dept.department_name}</strong>
-                  <span className="badge" data-risk={dept.risk_level}>
-                    {RISK_LABEL[dept.risk_level]}
-                  </span>
-                </div>
-                <small style={{ fontWeight: 600, color: "var(--text-muted)" }}>
-                  {dept.readiness_score !== null
-                    ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
-                    : "Not Configured"}
-                </small>
+                <strong>{dept.department_name}</strong>
+                <span className="badge" data-risk={dept.risk_level}>
+                  {RISK_LABEL[dept.risk_level]}
+                </span>
               </div>
+              <small style={{ fontWeight: 600, color: "var(--text-muted)" }}>
+                {dept.readiness_score !== null
+                  ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
+                  : "Not Configured"}
+              </small>
               <div className="bar-track">
                 <div
                   className="bar-fill"

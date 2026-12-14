@@ -10,6 +10,14 @@ const LOCAL_TOKEN_KEY = "continuityos.local.token";
 
 let amplifyConfigured = false;
 
+function purgeLegacyLocalStorageToken(): void {
+  try {
+    localStorage.removeItem(LOCAL_TOKEN_KEY);
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
 function ensureAmplifyConfigured() {
   if (amplifyConfigured) return;
   if (!appConfig.cognitoUserPoolId || !appConfig.cognitoClientId) {
@@ -29,14 +37,32 @@ function ensureAmplifyConfigured() {
 }
 
 export function getLocalToken(): string | null {
-  return localStorage.getItem(LOCAL_TOKEN_KEY);
+  purgeLegacyLocalStorageToken();
+  if (appConfig.mode === "aws") {
+    try {
+      sessionStorage.removeItem(LOCAL_TOKEN_KEY);
+    } catch {
+      // Ignore
+    }
+    return null;
+  }
+  return sessionStorage.getItem(LOCAL_TOKEN_KEY);
 }
 
 export function setLocalToken(token: string | null): void {
+  purgeLegacyLocalStorageToken();
+  if (appConfig.mode === "aws") {
+    try {
+      sessionStorage.removeItem(LOCAL_TOKEN_KEY);
+    } catch {
+      // Ignore
+    }
+    return;
+  }
   if (token) {
-    localStorage.setItem(LOCAL_TOKEN_KEY, token);
+    sessionStorage.setItem(LOCAL_TOKEN_KEY, token);
   } else {
-    localStorage.removeItem(LOCAL_TOKEN_KEY);
+    sessionStorage.removeItem(LOCAL_TOKEN_KEY);
   }
 }
 
@@ -62,15 +88,16 @@ export async function getAuthToken(modeOverride?: "local" | "aws"): Promise<stri
   if (mode === "local") {
     return getLocalToken();
   }
+  setLocalToken(null);
   ensureAmplifyConfigured();
   const session = await fetchAuthSession();
   return session.tokens?.accessToken?.toString() ?? null;
 }
 
 export async function signOutSession(modeOverride?: "local" | "aws"): Promise<void> {
+  setLocalToken(null);
   const mode = modeOverride ?? appConfig.mode;
   if (mode === "local") {
-    setLocalToken(null);
     return;
   }
   ensureAmplifyConfigured();

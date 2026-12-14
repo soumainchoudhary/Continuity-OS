@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { apiClient, setActiveApiMode } from "./api/client";
+import { apiClient, setActiveApiMode, setUnauthorizedHandler } from "./api/client";
 import { getAuthToken, signOutSession } from "./auth/cognito";
 import { appConfig } from "./auth/config";
 import { AppShell } from "./components/AppShell";
@@ -52,6 +52,13 @@ export function App() {
     } finally {
       setBooting(false);
     }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiClient } from "../api/client";
 import { appConfig } from "../auth/config";
 import { ExitInterviewPanel } from "../features/exit-interview/ExitInterviewPanel";
+import { detectSensitiveContent } from "../security/guards";
 import type {
   Handover,
   KnowledgeRequirementView,
@@ -130,8 +131,23 @@ export function HandoverFormPage({
     return res;
   }
 
+  const sensitiveMatches = detectSensitiveContent([
+    title,
+    description,
+    context,
+    completedRaw,
+    pendingRaw,
+    blockersRaw,
+  ]);
+
   async function handleSubmit(e: FormEvent, shareAfterSave: boolean) {
     e.preventDefault();
+    if (sensitiveMatches.length > 0) {
+      setError(
+        `Blocked potential secret leak (${sensitiveMatches.join(", ")}). Remove credentials or keys before saving.`
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -181,6 +197,9 @@ export function HandoverFormPage({
       if (upload_url.startsWith("https://")) {
         const putRes = await fetch(upload_url, {
           method: "PUT",
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
           headers: { "Content-Type": file.type || "text/plain" },
           body: file,
         });
@@ -247,6 +266,13 @@ export function HandoverFormPage({
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+      {sensitiveMatches.length > 0 && (
+        <div className="alert-error">
+          <strong>Sensitive credential detected:</strong>{" "}
+          {sensitiveMatches.join(", ")}. Keep passwords, AWS keys, and tokens out
+          of handovers.
+        </div>
+      )}
       {notice && <div className="alert-success">{notice}</div>}
 
       {savedHandover && (

@@ -63,4 +63,14 @@ test("auth config separates local and aws modes safely", () => {
     /AWS Cognito User Pool ID and Client ID are required in AWS mode\./
   );
   assert.doesNotMatch(cognitoSource, /VITE_APP_MODE.*local.*mock/);
+  assert.match(cognitoSource, /sessionStorage\.getItem/);
+  assert.doesNotMatch(cognitoSource, /localStorage\.setItem/);
+});
+
+test("production vite build disables sourcemaps and security guards block unsafe URLs or secrets", async () => {
+  const viteConfig = fs.readFileSync(path.join(frontendRoot, "vite.config.ts"), "utf8");
+  assert.match(viteConfig, /sourcemap:\s*false/);
+  const guards = fs.readFileSync(path.join(frontendRoot, "src", "security", "guards.ts"), "utf8");
+  assert.match(guards, /parsed\.protocol !== "https:"/);
+  assert.match(guards, /PRIVATE KEY/);
 });

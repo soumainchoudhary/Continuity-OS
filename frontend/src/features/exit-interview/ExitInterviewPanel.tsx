@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { detectSensitiveContent } from "../../security/guards";
 import type {
   AiExitInterviewRequest,
   AiExitInterviewResponse,
@@ -44,6 +45,13 @@ export function ExitInterviewPanel({
   async function handleSendTurn(finishRequested = false) {
     if (!currentAnswer.trim()) {
       setError("Enter your operational response before calling AI Exit Interview.");
+      return;
+    }
+    const secretHits = detectSensitiveContent([questionPrompt, currentAnswer]);
+    if (secretHits.length > 0) {
+      setError(
+        `Blocked client-side secret leak (${secretHits.join(", ")}). Remove credentials before submitting to AI.`
+      );
       return;
     }
     setLoading(true);

@@ -1,5 +1,6 @@
 import { getAuthToken, setLocalToken } from "../auth/cognito";
 import { appConfig } from "../auth/config";
+import { assertSecureAwsApiBaseUrl } from "../security/guards";
 import type {
   AiExitInterviewRequest,
   AiExitInterviewResponse,
@@ -29,9 +30,14 @@ export class ApiRequestError extends Error {
 }
 
 let activeMode: AppMode = appConfig.mode;
+let unauthorizedHandler: (() => void) | null = null;
 
 export function setActiveApiMode(mode: AppMode) {
   activeMode = mode;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
 }
 
 async function apiRequest<T>(
@@ -39,25 +45,44 @@ async function apiRequest<T>(
   options: RequestInit = {},
   requireAuth = true
 ): Promise<T> {
+  if (activeMode === "aws") {
+    assertSecureAwsApiBaseUrl(appConfig.apiBaseUrl);
+  }
+
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (requireAuth) {
     const token = await getAuthToken(activeMode);
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
+    if (!token) {
+      throw new ApiRequestError(401, "UNAUTHORIZED", "Authentication session expired.");
     }
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const res = await fetch(`${appConfig.apiBaseUrl}${path}`, {
     ...options,
     headers,
     cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
   });
 
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let body: { error?: string; message?: string } | null = null;
+  if (text) {
+    try {
+      body = JSON.parse(text) as { error?: string; message?: string };
+    } catch {
+      body = null;
+    }
+  }
+
+  if (res.status === 401 && requireAuth) {
+    setLocalToken(null);
+    unauthorizedHandler?.();
+  }
 
   if (!res.ok) {
     throw new ApiRequestError(
