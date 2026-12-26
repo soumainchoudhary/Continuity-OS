@@ -638,46 +638,105 @@ tbody tr:hover td { background: var(--surface-hover); }
   100% { transform: translateX(260%); }
 }
 
-/* Clean Architectural Centered Sign-In Page */
+/* Architectural Split Sign-In Page (Nordic Mist & Deep Teal) */
 .signin-wrap {
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(#cbd8dc 1px, transparent 1px),
-    var(--bg);
-  background-size: 22px 22px;
+    radial-gradient(circle at 16% 18%, rgba(15, 118, 110, 0.16), transparent 44%),
+    radial-gradient(circle at 84% 82%, rgba(194, 107, 27, 0.09), transparent 42%),
+    linear-gradient(135deg, #e5eef0 0%, #eff4f6 52%, #e6eeef 100%);
 }
-.signin-panel {
-  width: min(100%, 440px);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 28px;
-  box-shadow: var(--shadow-sm);
+.signin-shell {
+  width: min(100%, 760px);
   display: grid;
-  gap: 20px;
+  grid-template-columns: 1.05fr 1fr;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid #c5d5d9;
+  box-shadow: 0 22px 48px -12px rgba(13, 27, 30, 0.16);
+  background: var(--surface);
 }
-.identities { display: grid; gap: 8px; }
+.signin-brand-pane {
+  background:
+    radial-gradient(circle at 88% 14%, rgba(20, 184, 166, 0.2), transparent 52%),
+    radial-gradient(circle at 12% 88%, rgba(194, 107, 27, 0.12), transparent 48%),
+    var(--rail-bg);
+  color: var(--rail-ink);
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  border-right: 1px solid var(--rail-border);
+}
+.signin-brand-pane .brand { color: var(--rail-ink); font-size: 1.08rem; }
+.signin-brand-pane .brand span { color: #5eead4; }
+.signin-motif {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: auto 0;
+  opacity: 0.92;
+}
+.signin-quote {
+  font-size: 1.18rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: #f1f6f7;
+}
+.signin-quote span {
+  display: block;
+  color: #5eead4;
+}
+.signin-form-pane {
+  background: #f8fbfb;
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+}
+.signin-form-pane h1 {
+  font-size: 1.4rem;
+}
+.identities { display: grid; gap: 10px; }
 .demo-account-btn {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 11px 13px;
+  padding: 13px 14px;
   text-align: left;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: none;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
 }
 .demo-account-btn:hover:enabled {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
-.demo-account-meta { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.demo-account-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.demo-account-arrow {
+  color: var(--muted);
+  transition: transform 120ms ease, color 120ms ease;
+}
+.demo-account-btn:hover:enabled .demo-account-arrow {
+  color: var(--accent);
+  transform: translateX(2px);
+}
 .vault-filters { display: flex; gap: 8px; flex-wrap: wrap; }
 
 @media (max-width: 960px) {
@@ -691,6 +750,10 @@ tbody tr:hover td { background: var(--surface-hover); }
   .detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  .signin-shell { grid-template-columns: minmax(0, 1fr); }
+  .signin-brand-pane { padding: 24px; border-right: 0; border-bottom: 1px solid var(--rail-border); gap: 16px; }
+  .signin-motif { display: none; }
+  .signin-form-pane { padding: 26px 24px; }
   .metric-strip { grid-template-columns: minmax(0, 1fr); }
   .metric-cell { border-right: 0; border-bottom: 1px solid var(--border); }
   .metric-cell:last-child { border-bottom: 0; }

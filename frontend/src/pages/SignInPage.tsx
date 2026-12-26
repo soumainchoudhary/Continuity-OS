@@ -85,10 +85,10 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
 
   return (
     <main className="signin-wrap">
-      <section className="signin-panel">
-        <div className="row-between">
+      <div className="signin-shell">
+        <aside className="signin-brand-pane">
           <div className="brand">
-            <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" fill="none">
+            <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" fill="none">
               <rect width="32" height="32" rx="7" fill="#0f766e" />
               <path
                 d="M16 16l-4.2-4.8C7.5 6.4 3 18.8 10 21.8q2.8 1.2 5.4-2l6.2-7.8"
@@ -105,21 +105,39 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
             </svg>
             Continuity<span>OS</span>
           </div>
-          <small>Handover Vault</small>
-        </div>
 
-        {error && <div className="alert-error">{error}</div>}
+          <svg
+            className="signin-motif"
+            viewBox="0 0 260 150"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="94" cy="75" r="56" stroke="#1e4d54" strokeWidth="1.2" />
+            <circle cx="158" cy="75" r="56" stroke="#1b4349" strokeWidth="1.2" strokeDasharray="4 4" />
+            <path d="M48 75h164" stroke="#193c42" strokeWidth="1" />
+            <path d="M94 34c24 0 42 18 64 41" stroke="#2dd4bf" strokeWidth="1.8" strokeLinecap="round" />
+            <path d="M94 116c24 0 42-18 64-41" stroke="#0f766e" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="94" cy="34" r="5" fill="#5eead4" />
+            <circle cx="94" cy="116" r="5" fill="#0f766e" stroke="#2dd4bf" strokeWidth="1.5" />
+            <circle cx="158" cy="75" r="6.5" fill="#0d1b1e" stroke="#c26b1b" strokeWidth="2.5" />
+          </svg>
 
-        {isLocalDev ? (
-          <>
-            <div>
-              <h1>Sign in</h1>
-              <p style={{ marginTop: 4 }}>Aster Robotics Society</p>
-            </div>
-            {loading ? (
+          <p className="signin-quote">
+            People graduate.
+            <span>Knowledge shouldn&apos;t.</span>
+          </p>
+        </aside>
+
+        <section className="signin-form-pane">
+          <h1>Sign in</h1>
+
+          {error && <div className="alert-error">{error}</div>}
+
+          {isLocalDev ? (
+            loading ? (
               <div className="loading-panel">
                 <div className="loading-bar" aria-hidden="true" />
-                <p>Loading accounts...</p>
+                <p>Loading...</p>
               </div>
             ) : (
               <div className="identities">
@@ -132,31 +150,35 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
                     onClick={() => void handleLocalLogin(acc.member_id)}
                   >
                     <Avatar name={acc.name} />
-                    <span className="demo-account-meta">
-                      <strong>{acc.name}</strong>
-                      <small>{acc.role_title}</small>
-                    </span>
-                    <span className="badge">{acc.designation}</span>
+                    <strong className="demo-account-name">{acc.name}</strong>
+                    <svg
+                      className="demo-account-arrow"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
                   </button>
                 ))}
               </div>
-            )}
-          </>
-        ) : (
-          <>
-            <div>
-              <h1>Sign in</h1>
-              <p style={{ marginTop: 4 }}>Aster Robotics Society</p>
-            </div>
+            )
+          ) : (
             <form onSubmit={handleCognitoLogin} className="form-grid">
               <label>
-                <small style={{ display: "block", marginBottom: 4 }}>Email address</small>
+                <small style={{ display: "block", marginBottom: 4 }}>Email</small>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="member@aster-robotics.example"
+                  placeholder="name@organisation.org"
                 />
               </label>
               <label>
@@ -172,9 +194,9 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
                 {submitting ? "Signing in..." : "Sign in"}
               </button>
             </form>
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
