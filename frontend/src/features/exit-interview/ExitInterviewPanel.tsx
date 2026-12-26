@@ -125,30 +125,21 @@ export function ExitInterviewPanel({
   return (
     <div className="card stack">
       <div className="row-between">
-        <div>
-          <span className="eyebrow">Amazon Bedrock Assisted Capture</span>
-          <h2>AI Exit Interview</h2>
-        </div>
+        <h2>Exit Interview</h2>
         {response && (
           <span className="badge">
             {response.source === "bedrock"
               ? `Bedrock (${response.modelId ?? "configured"})`
-              : "Local Mock AI"}
+              : "Local"}
           </span>
         )}
-      </div>
-
-      <div className="alert-warn">
-        <strong>Human-in-the-Loop &amp; Security:</strong> Never enter real
-        passwords, access keys, or personal data. AI output stays an unapproved
-        suggestion until you review, edit, and click Approve below.
       </div>
 
       {error && <div className="alert-error">{error}</div>}
       {approvedNotice && <div className="alert-success">{approvedNotice}</div>}
 
       <label>
-        <small>Interview Prompt</small>
+        <small>Question</small>
         <input
           value={questionPrompt}
           onChange={(e) => setQuestionPrompt(e.target.value)}
@@ -156,11 +147,11 @@ export function ExitInterviewPanel({
       </label>
 
       <label>
-        <small>Your Operational Answer</small>
+        <small>Response</small>
         <textarea
           value={currentAnswer}
           onChange={(e) => setCurrentAnswer(e.target.value)}
-          placeholder="Explain how your team handled outreach, negotiation concessions, verification, or troubleshooting..."
+          placeholder="Describe procedures, contacts, or decision rules"
         />
       </label>
 
@@ -170,7 +161,7 @@ export function ExitInterviewPanel({
           disabled={loading}
           onClick={() => void handleSendTurn(false)}
         >
-          {loading ? "Analysing..." : "Submit Answer & Get Follow-Up"}
+          {loading ? "Analysing..." : "Submit Answer"}
         </button>
         <button
           type="button"
@@ -178,7 +169,7 @@ export function ExitInterviewPanel({
           disabled={loading}
           onClick={() => void handleSendTurn(true)}
         >
-          Finish Interview &amp; Summarise
+          Generate Summary
         </button>
       </div>
 
@@ -196,14 +187,14 @@ export function ExitInterviewPanel({
           )}
 
           <div>
-            <strong>AI Summary (Unreviewed Suggestion):</strong>
+            <strong>Draft Summary</strong>
             <p>{response.summary}</p>
           </div>
 
           {response.missingRequirements.length > 0 && (
             <div className="stack">
               <strong style={{ fontSize: "0.9rem" }}>
-                Identified Missing Knowledge &amp; Follow-Ups
+                Open Follow-Ups
               </strong>
               {response.missingRequirements.map((mr, i) => (
                 <div key={i} className="dept-row row-between">
@@ -234,7 +225,7 @@ export function ExitInterviewPanel({
           {response.knowledgeItems.length > 0 && (
             <div className="stack">
               <strong style={{ fontSize: "0.9rem" }}>
-                Review &amp; Edit Suggestions Before Applying
+                Suggested Items
               </strong>
               {response.knowledgeItems.map((item, idx) => (
                 <div
@@ -279,7 +270,7 @@ export function ExitInterviewPanel({
                 className="success-btn"
                 onClick={handleApprove}
               >
-                Approve &amp; Apply to Draft
+                Apply to Draft
               </button>
             </div>
           )}

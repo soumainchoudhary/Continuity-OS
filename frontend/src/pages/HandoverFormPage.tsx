@@ -244,14 +244,11 @@ export function HandoverFormPage({
   return (
     <div className="stack">
       <div className="row-between">
-        <div>
-          <span className="eyebrow">Handover Authoring</span>
-          <h1>
-            {savedHandover
-              ? `Edit Draft: ${savedHandover.title || "(Untitled)"}`
-              : "Create Handover & Run AI Exit Interview"}
-          </h1>
-        </div>
+        <h1>
+          {savedHandover
+            ? `Edit Draft: ${savedHandover.title || "(Untitled)"}`
+            : "New Handover"}
+        </h1>
         {savedHandover && (
           <button
             type="button"
@@ -260,7 +257,7 @@ export function HandoverFormPage({
               navigate(`/handovers/${encodeURIComponent(savedHandover.handover_id)}`)
             }
           >
-            View Detail Page
+            View Detail
           </button>
         )}
       </div>
@@ -306,35 +303,28 @@ export function HandoverFormPage({
         />
       )}
 
-      {!savedHandover && (
-        <div className="alert-warn">
-          Save your initial draft title/details below to unlock the AI Exit
-          Interview and verified file attachments for this handover.
-        </div>
-      )}
-
       <form
         onSubmit={(e) => void handleSubmit(e, false)}
         className="card form-grid"
       >
-        <h2>Structured Handover Content</h2>
+        <h2>Handover Details</h2>
 
         <label>
-          <small>Title *</small>
+          <small>Title</small>
           <input
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Sponsorship negotiation strategy"
+            placeholder="Handover title"
           />
         </label>
 
         <label>
-          <small>Short Description</small>
+          <small>Summary</small>
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Concise summary of next steps for the successor"
+            placeholder="Brief scope summary"
           />
         </label>
 
@@ -375,8 +365,7 @@ export function HandoverFormPage({
 
         <div>
           <small style={{ display: "block", marginBottom: 6 }}>
-            Link Knowledge Requirements Satisfied by This Handover (
-            <code>requirement_ids</code>)
+            Linked Requirements
           </small>
           <div className="checkbox-grid">
             {requirements.map((req) => {
@@ -408,42 +397,45 @@ export function HandoverFormPage({
         </div>
 
         <label>
-          <small>Operational Context &amp; Procedures *</small>
+          <small>Procedures &amp; Context</small>
           <textarea
             value={context}
             onChange={(e) => setContext(e.target.value)}
-            placeholder="Document exact criteria, concession rules, escalation contacts, or approved AI Exit Interview extracts..."
+            placeholder="Key workflows, criteria, and escalation contacts"
           />
         </label>
 
         <label>
-          <small>Completed Work (one per line)</small>
+          <small>Completed Work</small>
           <textarea
             value={completedRaw}
             onChange={(e) => setCompletedRaw(e.target.value)}
+            placeholder="One item per line"
           />
         </label>
 
         <label>
-          <small>Pending Tasks (one per line)</small>
+          <small>Pending Tasks</small>
           <textarea
             value={pendingRaw}
             onChange={(e) => setPendingRaw(e.target.value)}
+            placeholder="One item per line"
           />
         </label>
 
         <label>
-          <small>Blockers &amp; Risks (one per line)</small>
+          <small>Blockers &amp; Risks</small>
           <textarea
             value={blockersRaw}
             onChange={(e) => setBlockersRaw(e.target.value)}
+            placeholder="One item per line"
           />
         </label>
 
         <div className="row-between">
           <label style={{ width: "auto", cursor: "pointer" }}>
             <span className="badge" style={{ padding: "8px 14px" }}>
-              Attach Supporting Document (.md, .txt, .pdf, .png)
+              Attach File
             </span>
             <input
               type="file"

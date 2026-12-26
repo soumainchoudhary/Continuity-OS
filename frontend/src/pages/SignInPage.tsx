@@ -113,10 +113,8 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
         {isLocalDev ? (
           <>
             <div>
-              <h1>Sign in to workspace</h1>
-              <p style={{ marginTop: 4 }}>
-                Choose a member account for Aster Robotics Society.
-              </p>
+              <h1>Sign in</h1>
+              <p style={{ marginTop: 4 }}>Aster Robotics Society</p>
             </div>
             {loading ? (
               <div className="loading-panel">
@@ -143,15 +141,12 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
                 ))}
               </div>
             )}
-            <small>People graduate. Knowledge shouldn&apos;t.</small>
           </>
         ) : (
           <>
             <div>
-              <h1>Sign in to ContinuityOS</h1>
-              <p style={{ marginTop: 4 }}>
-                Authenticate with your organisation Cognito credentials.
-              </p>
+              <h1>Sign in</h1>
+              <p style={{ marginTop: 4 }}>Aster Robotics Society</p>
             </div>
             <form onSubmit={handleCognitoLogin} className="form-grid">
               <label>

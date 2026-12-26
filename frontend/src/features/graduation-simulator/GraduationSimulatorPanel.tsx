@@ -60,21 +60,18 @@ export function GraduationSimulatorPanel({
 
   return (
     <div className="stack">
-      <div>
-        <h1>Graduation Impact Simulator</h1>
-        <p style={{ marginTop: 4 }}>
-          Read-only impact analysis over process ownership, successor assignments,
-          and acknowledged knowledge requirements.
-        </p>
-      </div>
+      <h1>Graduation Impact Simulator</h1>
 
       {error && <div className="alert-error">{error}</div>}
 
       <div className="card stack">
         <div>
-          <span className="eyebrow" style={{ marginBottom: 8 }}>
-            1. Departing Members ({selectedIds.length} selected)
-          </span>
+          <div className="row-between" style={{ marginBottom: 8 }}>
+            <span className="eyebrow" style={{ marginBottom: 0 }}>
+              Departing Members
+            </span>
+            <small>{selectedIds.length} selected</small>
+          </div>
           <div className="checkbox-grid">
             {context.members.map((m) => {
               const checked = selectedIds.includes(m.member_id);
@@ -143,11 +140,7 @@ export function GraduationSimulatorPanel({
 
       {!result && !running && (
         <div className="card loading-panel">
-          <h3>Ready to simulate</h3>
-          <p>
-            Select departing members above and click <strong>Run Simulation</strong>{" "}
-            to inspect operational process exposure and knowledge survival.
-          </p>
+          <p>No simulation run yet.</p>
         </div>
       )}
 
@@ -159,7 +152,6 @@ export function GraduationSimulatorPanel({
               <div className="kpi-value">
                 {result.current_operational_readiness}%
               </div>
-              <small>Before selected departures</small>
             </div>
 
             <div className="metric-cell">
@@ -184,18 +176,17 @@ export function GraduationSimulatorPanel({
               >
                 {result.projected_operational_readiness}%
               </div>
-              <small>After {result.departing_member_ids.length} departure(s)</small>
             </div>
 
             <div className="metric-cell">
-              <div className="metric-label">Stored Knowledge Coverage</div>
+              <div className="metric-label">Knowledge Coverage</div>
               <div className="kpi-value" style={{ color: "var(--accent)" }}>
                 {result.projected_knowledge_readiness !== null
                   ? `${result.projected_knowledge_readiness}%`
                   : "N/A"}
               </div>
               <small>
-                {result.survived_acknowledged_count} acknowledged item(s) survive
+                {result.survived_acknowledged_count} acknowledged
               </small>
             </div>
 
@@ -205,7 +196,7 @@ export function GraduationSimulatorPanel({
                 {result.unassigned_responsibilities.length}
               </div>
               <small>
-                {result.unacknowledged_transfers.length} unacknowledged transfer(s)
+                {result.unacknowledged_transfers.length} pending transfers
               </small>
             </div>
           </div>
@@ -213,7 +204,7 @@ export function GraduationSimulatorPanel({
           <div className="card stack">
             <div className="card-header" style={{ marginBottom: 0, paddingBottom: 12 }}>
               <h2>
-                Affected Operational Processes ({result.affected_processes.length})
+                Affected Processes ({result.affected_processes.length})
               </h2>
             </div>
             <div className="stack">

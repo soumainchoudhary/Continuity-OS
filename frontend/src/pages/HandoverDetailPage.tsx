@@ -174,7 +174,7 @@ export function HandoverDetailPage({
                 )
               }
             >
-              Edit Draft / AI Exit Interview
+              Edit Draft
             </button>
           )}
           {canAck && (
@@ -184,7 +184,7 @@ export function HandoverDetailPage({
               disabled={busy}
               onClick={() => void handleAcknowledge()}
             >
-              {busy ? "Acknowledging..." : "Acknowledge Receipt"}
+              {busy ? "Acknowledging..." : "Acknowledge"}
             </button>
           )}
           {canArchive && (
@@ -256,17 +256,14 @@ export function HandoverDetailPage({
 
           <div className="card stack">
             <div className="row-between">
-              <div>
-                <div className="eyebrow">AI Assistance</div>
-                <h3>Optional AI Summary</h3>
-              </div>
+              <h3>AI Summary</h3>
               <button
                 type="button"
                 className="secondary btn-sm"
                 disabled={busy}
                 onClick={() => void handleGenerateAiSummary()}
               >
-                Generate AI Summary
+                Generate Summary
               </button>
             </div>
             {aiSummary && (
@@ -289,7 +286,7 @@ export function HandoverDetailPage({
           <div>
             <Link to="/">
               <button type="button" className="quiet">
-                &larr; Back to Knowledge Debt Dashboard
+                &larr; Knowledge Debt
               </button>
             </Link>
           </div>
@@ -321,9 +318,9 @@ export function HandoverDetailPage({
           </div>
 
           <div className="card stack">
-            <h3>Committed Attachments ({attachments.length})</h3>
+            <h3>Attachments ({attachments.length})</h3>
             {attachments.length === 0 ? (
-              <small>No committed attachments.</small>
+              <small>No attachments.</small>
             ) : (
               attachments.map((att) => (
                 <div key={att.attachment_id} className="dept-row row-between">
@@ -346,9 +343,9 @@ export function HandoverDetailPage({
           </div>
 
           <div className="card stack">
-            <h3>Activity Timeline ({activity.length})</h3>
+            <h3>Activity ({activity.length})</h3>
             {activity.length === 0 ? (
-              <small>No activity recorded.</small>
+              <small>No activity.</small>
             ) : (
               <ol className="timeline">
                 {activity.map((ev) => (

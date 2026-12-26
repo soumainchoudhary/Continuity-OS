@@ -55,13 +55,7 @@ export function KnowledgeVaultPage({
   return (
     <div className="stack">
       <div className="row-between">
-        <div>
-          <h1>Knowledge Vault</h1>
-          <p style={{ marginTop: 4 }}>
-            Browse incoming and outgoing handovers, review transfer details, or
-            author a new handover.
-          </p>
-        </div>
+        <h1>Knowledge Vault</h1>
         <Link to="/handovers/new">
           <button type="button">+ New Handover</button>
         </Link>
@@ -75,14 +69,14 @@ export function KnowledgeVaultPage({
               aria-pressed={tab === "incoming"}
               onClick={() => setTab("incoming")}
             >
-              Incoming (Assigned to Me)
+              Incoming
             </button>
             <button
               type="button"
               aria-pressed={tab === "outgoing"}
               onClick={() => setTab("outgoing")}
             >
-              Outgoing (Created by Me)
+              Outgoing
             </button>
           </div>
 
