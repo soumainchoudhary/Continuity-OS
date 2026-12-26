@@ -8,7 +8,7 @@ interface SignInPageProps {
   onSignedIn: () => Promise<void>;
 }
 
-function Avatar({ name, index }: { name: string; index: number }) {
+function Avatar({ name }: { name: string }) {
   const initials = name
     .split(" ")
     .slice(0, 2)
@@ -16,61 +16,9 @@ function Avatar({ name, index }: { name: string; index: number }) {
     .join("")
     .toUpperCase();
   return (
-    <span className="avatar" data-tone={index % 3} aria-hidden="true">
+    <span className="avatar" aria-hidden="true">
       {initials}
     </span>
-  );
-}
-
-function TransferIllustration() {
-  return (
-    <svg className="transfer-art" viewBox="0 0 480 290" fill="none" aria-hidden="true">
-      <defs>
-        <pattern id="os-points" width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="6" cy="6" r="1" fill="#385181" />
-        </pattern>
-        <path
-          id="os-sheet"
-          d="M122 96 Q112 90 122 84L222 27Q240 17 258 27L358 84Q368 90 358 96L258 153Q240 163 222 153Z"
-        />
-      </defs>
-      <rect width="480" height="290" fill="url(#os-points)" />
-      <g stroke="#6495d6" strokeWidth="1.5">
-        <path
-          d="M240 160 62 58m178 102L418 58M240 140 62 242m178-102 178 102M172 151H46m262 0h126"
-          strokeDasharray="5 5"
-        />
-        {[
-          [62, 58],
-          [418, 58],
-          [62, 242],
-          [418, 242],
-          [46, 151],
-          [434, 151],
-        ].map(([x, y], i) => (
-          <g key={i}>
-            <circle cx={x} cy={y} r="11" fill="#182442" />
-            <circle cx={x} cy={y} r="4" fill={i % 2 === 0 ? "#9ccff7" : "#f8b899"} />
-          </g>
-        ))}
-      </g>
-      <use href="#os-sheet" y="116" fill="#172446" stroke="#3d67b8" strokeDasharray="5 4" />
-      <use href="#os-sheet" y="76" fill="#2b55a8" stroke="#76b2f2" strokeWidth="2" />
-      <use href="#os-sheet" y="38" fill="#4f88cf" stroke="#a6d4fa" strokeWidth="2" />
-      <use href="#os-sheet" fill="#f4f0fb" />
-      <g strokeLinecap="round" strokeWidth="7">
-        <path d="m180 83 58-33" stroke="#3d79b8" />
-        <path d="m202 94 69-39m-47 52 69-39m-47 52 36-20" stroke="#c3ddf9" />
-      </g>
-      <circle cx="331" cy="114" r="28" fill="#3d79b8" stroke="#fff" strokeWidth="4" />
-      <path
-        d="m319 114 8 8 16-17"
-        stroke="white"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 
@@ -136,99 +84,102 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
   }
 
   return (
-    <main className="signin-split">
-      <div className="story">
-        <div className="brand">
-          <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" fill="none" strokeWidth="5" strokeLinecap="round">
-            <path stroke="#8cc2ee" d="M20 20 14 13C6 4-3 24 8 29q4 2 8-3l10-13" />
-            <path stroke="#fff" d="m20 20 6 7c8 9 17-11 6-16q-4-2-8 3l-8 10" />
-          </svg>
-          Continuity<span>OS</span>
+    <main className="signin-wrap">
+      <section className="signin-panel">
+        <div className="row-between">
+          <div className="brand">
+            <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" fill="none">
+              <rect width="32" height="32" rx="7" fill="#2353d4" />
+              <path
+                d="M16 16l-4.2-4.8C7.5 6.4 3 18.8 10 21.8q2.8 1.2 5.4-2l6.2-7.8"
+                stroke="#bfdbfe"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M16 16l4.2 4.8c4.3 4.8 8.8-7.6 1.8-10.6q-2.8-1.2-5.4 2l-4.8 6"
+                stroke="#ffffff"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </svg>
+            Continuity<span>OS</span>
+          </div>
+          <small>Handover Vault</small>
         </div>
-        <div>
-          <p className="story-headline">
-            People graduate.
-            <br />
-            <span>Knowledge shouldn&apos;t.</span>
-          </p>
-          <TransferIllustration />
-        </div>
-        <span className="story-kicker">Handover Vault</span>
-      </div>
 
-      <div className="login-area">
-        <section className="login-box">
-          {error && <div className="alert-error">{error}</div>}
+        {error && <div className="alert-error">{error}</div>}
 
-          {isLocalDev ? (
-            <>
-              <div>
-                <span className="eyebrow">Aster Robotics Society</span>
-                <h1>Choose your identity</h1>
-                <p>Select a member workspace to review handovers and succession risk.</p>
-              </div>
-              {loading ? (
-                <div className="card loading-panel">
-                  <div className="loading-bar" aria-hidden="true" />
-                  <p>Loading accounts...</p>
-                </div>
-              ) : (
-                <div className="identities">
-                  {accounts.map((acc, index) => (
-                    <button
-                      key={acc.member_id}
-                      type="button"
-                      className="demo-account-btn"
-                      disabled={submitting}
-                      onClick={() => void handleLocalLogin(acc.member_id)}
-                    >
-                      <Avatar name={acc.name} index={index + 1} />
-                      <span className="demo-account-meta">
-                        <strong>{acc.name}</strong>
-                        <small>{acc.role_title}</small>
-                      </span>
-                      <span className="badge">{acc.designation}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <small>Runs against local Express-compatible server with deterministic scoring.</small>
-            </>
-          ) : (
-            <div className="card form-grid">
-              <div>
-                <span className="eyebrow">Amazon Cognito SRP</span>
-                <h1>Sign in</h1>
-                <p>Access your organisation&apos;s handovers and succession intelligence.</p>
-              </div>
-              <form onSubmit={handleCognitoLogin} className="form-grid">
-                <label>
-                  <small>Society Email</small>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="member@aster-robotics.example"
-                  />
-                </label>
-                <label>
-                  <small>Password</small>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-                <button type="submit" disabled={submitting}>
-                  {submitting ? "Signing in..." : "Sign In"}
-                </button>
-              </form>
+        {isLocalDev ? (
+          <>
+            <div>
+              <h1>Sign in to workspace</h1>
+              <p style={{ marginTop: 4 }}>
+                Choose a member account for Aster Robotics Society.
+              </p>
             </div>
-          )}
-        </section>
-      </div>
+            {loading ? (
+              <div className="loading-panel">
+                <div className="loading-bar" aria-hidden="true" />
+                <p>Loading accounts...</p>
+              </div>
+            ) : (
+              <div className="identities">
+                {accounts.map((acc) => (
+                  <button
+                    key={acc.member_id}
+                    type="button"
+                    className="demo-account-btn"
+                    disabled={submitting}
+                    onClick={() => void handleLocalLogin(acc.member_id)}
+                  >
+                    <Avatar name={acc.name} />
+                    <span className="demo-account-meta">
+                      <strong>{acc.name}</strong>
+                      <small>{acc.role_title}</small>
+                    </span>
+                    <span className="badge">{acc.designation}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <small>People graduate. Knowledge shouldn&apos;t.</small>
+          </>
+        ) : (
+          <>
+            <div>
+              <h1>Sign in to ContinuityOS</h1>
+              <p style={{ marginTop: 4 }}>
+                Authenticate with your organisation Cognito credentials.
+              </p>
+            </div>
+            <form onSubmit={handleCognitoLogin} className="form-grid">
+              <label>
+                <small style={{ display: "block", marginBottom: 4 }}>Email address</small>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="member@aster-robotics.example"
+                />
+              </label>
+              <label>
+                <small style={{ display: "block", marginBottom: 4 }}>Password</small>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={submitting}>
+                {submitting ? "Signing in..." : "Sign in"}
+              </button>
+            </form>
+          </>
+        )}
+      </section>
     </main>
   );
 }

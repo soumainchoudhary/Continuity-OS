@@ -61,12 +61,10 @@ export function GraduationSimulatorPanel({
   return (
     <div className="stack">
       <div>
-        <span className="eyebrow">{context.organisation_name}</span>
         <h1>Graduation Impact Simulator</h1>
-        <p>
-          Deterministic scenario analysis over stored operational processes,
-          knowledge dependencies, and successor assignments. Read-only: does not
-          modify handover records.
+        <p style={{ marginTop: 4 }}>
+          Read-only impact analysis over process ownership, successor assignments,
+          and acknowledged knowledge requirements.
         </p>
       </div>
 
@@ -74,8 +72,8 @@ export function GraduationSimulatorPanel({
 
       <div className="card stack">
         <div>
-          <span className="eyebrow" style={{ marginBottom: 10 }}>
-            1. Select Departing Leaders / Members ({selectedIds.length} selected)
+          <span className="eyebrow" style={{ marginBottom: 8 }}>
+            1. Departing Members ({selectedIds.length} selected)
           </span>
           <div className="checkbox-grid">
             {context.members.map((m) => {
@@ -106,10 +104,10 @@ export function GraduationSimulatorPanel({
 
         <div
           className="row-between"
-          style={{ paddingTop: 14, borderTop: "1px solid var(--border-subtle)" }}
+          style={{ paddingTop: 14, borderTop: "1px solid var(--border)" }}
         >
-          <label style={{ minWidth: 240 }}>
-            <small>Scope (Optional)</small>
+          <label style={{ minWidth: 220 }}>
+            <small style={{ display: "block", marginBottom: 4 }}>Department Scope</small>
             <select
               disabled={running}
               value={departmentId}
@@ -127,7 +125,7 @@ export function GraduationSimulatorPanel({
             </select>
           </label>
 
-          <div style={{ display: "flex", gap: 10, alignSelf: "flex-end" }}>
+          <div style={{ display: "flex", gap: 8, alignSelf: "flex-end" }}>
             <button type="button" disabled={running} onClick={handleRun}>
               {running ? "Running Simulation..." : "Run Simulation"}
             </button>
@@ -155,24 +153,24 @@ export function GraduationSimulatorPanel({
 
       {result && (
         <div className="stack">
-          <div className="grid-kpis">
-            <div className="card">
-              <div className="eyebrow">Current Process Continuity</div>
+          <div className="metric-strip">
+            <div className="metric-cell">
+              <div className="metric-label">Current Continuity</div>
               <div className="kpi-value">
                 {result.current_operational_readiness}%
               </div>
               <small>Before selected departures</small>
             </div>
-            <div
-              className={`card ${
-                result.projected_operational_readiness < 50
-                  ? "card-critical"
-                  : result.projected_operational_readiness < 80
-                    ? "card-peach"
-                    : "card-safe"
-              }`}
-            >
-              <div className="eyebrow">Post-Departure Continuity</div>
+
+            <div className="metric-cell">
+              <div className="metric-label">
+                <span>Post-Departure</span>
+                <span className="badge">
+                  {delta === 0
+                    ? "No change"
+                    : `${delta > 0 ? "+" : ""}${delta}%`}
+                </span>
+              </div>
               <div
                 className="kpi-value"
                 style={{
@@ -180,146 +178,148 @@ export function GraduationSimulatorPanel({
                     result.projected_operational_readiness < 50
                       ? "var(--critical)"
                       : result.projected_operational_readiness < 80
-                        ? "var(--peach-text)"
+                        ? "var(--warning)"
                         : "var(--success)",
                 }}
               >
                 {result.projected_operational_readiness}%
               </div>
-              <span className="badge" style={{ marginTop: 8 }}>
-                {delta === 0
-                  ? `No change (${result.departing_member_ids.length} departure)`
-                  : `${delta > 0 ? "+" : ""}${delta}% shift`}
-              </span>
+              <small>After {result.departing_member_ids.length} departure(s)</small>
             </div>
-            <div className="card card-powder">
-              <div className="eyebrow">Stored Knowledge Coverage</div>
+
+            <div className="metric-cell">
+              <div className="metric-label">Stored Knowledge Coverage</div>
               <div className="kpi-value" style={{ color: "var(--accent)" }}>
                 {result.projected_knowledge_readiness !== null
                   ? `${result.projected_knowledge_readiness}%`
                   : "N/A"}
               </div>
               <small>
-                {result.survived_acknowledged_count} acknowledged item(s)
-                survive
+                {result.survived_acknowledged_count} acknowledged item(s) survive
               </small>
             </div>
-            <div className="card card-peach">
-              <div className="eyebrow">Unassigned Roles</div>
+
+            <div className="metric-cell">
+              <div className="metric-label">Unassigned Roles</div>
               <div className="kpi-value" style={{ color: "var(--critical)" }}>
                 {result.unassigned_responsibilities.length}
               </div>
               <small>
-                {result.unacknowledged_transfers.length} unacknowledged
-                transfer(s)
+                {result.unacknowledged_transfers.length} unacknowledged transfer(s)
               </small>
             </div>
           </div>
 
           <div className="card stack">
-            <h2>
-              Affected Operational Processes ({result.affected_processes.length})
-            </h2>
-            {result.affected_processes.map((proc) => (
-              <div
-                key={proc.process_id}
-                className="process-card"
-                data-at-risk={proc.at_risk}
-              >
-                <div className="row-between">
-                  <div>
-                    <strong>{proc.process_name}</strong>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "6px 12px",
-                        marginTop: 6,
-                        alignItems: "center",
-                      }}
-                    >
-                      <span className="badge">{proc.department_name}</span>
-                      <small>
-                        Owner: <strong>{proc.responsible_member_name}</strong>
-                      </small>
-                      <small>
-                        Successor:{" "}
-                        <strong>
-                          {proc.assigned_successor_name ?? "None assigned"}
-                        </strong>
-                      </small>
+            <div className="card-header" style={{ marginBottom: 0, paddingBottom: 12 }}>
+              <h2>
+                Affected Operational Processes ({result.affected_processes.length})
+              </h2>
+            </div>
+            <div className="stack">
+              {result.affected_processes.map((proc) => (
+                <div
+                  key={proc.process_id}
+                  className="process-card"
+                  data-at-risk={proc.at_risk}
+                >
+                  <div className="row-between">
+                    <div>
+                      <strong style={{ fontSize: "0.95rem" }}>{proc.process_name}</strong>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "6px 12px",
+                          marginTop: 5,
+                          alignItems: "center",
+                        }}
+                      >
+                        <span className="badge">{proc.department_name}</span>
+                        <small>
+                          Owner: <strong>{proc.responsible_member_name}</strong>
+                        </small>
+                        <small>
+                          Successor:{" "}
+                          <strong>
+                            {proc.assigned_successor_name ?? "None assigned"}
+                          </strong>
+                        </small>
+                      </div>
                     </div>
+                    <span
+                      className="badge"
+                      data-risk={proc.at_risk ? proc.severity : "ready"}
+                    >
+                      {proc.at_risk
+                        ? `At Risk (${proc.severity})`
+                        : "Continuity Safe"}
+                    </span>
                   </div>
-                  <span
-                    className="badge"
-                    data-risk={proc.at_risk ? proc.severity : "ready"}
-                  >
-                    {proc.at_risk
-                      ? `At Risk (${proc.severity})`
-                      : "Continuity Safe"}
-                  </span>
+
+                  {proc.reasons.length > 0 && (
+                    <ul className="reason-well">
+                      {proc.reasons.map((r, i) => (
+                        <li key={i}>
+                          <span className="reason-code">
+                            {r.code.replaceAll("_", " ")}
+                          </span>
+                          <span>{r.explanation}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {proc.recommended_tasks.length > 0 && (
+                    <div className="process-actions">
+                      {proc.recommended_tasks.map((t, i) =>
+                        t.handover_id ? (
+                          <button
+                            key={i}
+                            type="button"
+                            className="secondary btn-sm"
+                            onClick={() => onOpenHandover(t.handover_id!)}
+                          >
+                            {t.title}
+                          </button>
+                        ) : t.requirement_id ? (
+                          <button
+                            key={i}
+                            type="button"
+                            className="btn-sm"
+                            onClick={() =>
+                              onCreateForRequirement(
+                                proc.department_id,
+                                t.requirement_id!
+                              )
+                            }
+                          >
+                            {t.title}
+                          </button>
+                        ) : (
+                          <span key={i} className="advisory-chip">
+                            {t.title}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
-
-                {proc.reasons.length > 0 && (
-                  <ul className="reason-well">
-                    {proc.reasons.map((r, i) => (
-                      <li key={i}>
-                        <span className="reason-code">
-                          {r.code.replaceAll("_", " ")}
-                        </span>
-                        <span>{r.explanation}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {proc.recommended_tasks.length > 0 && (
-                  <div className="process-actions">
-                    {proc.recommended_tasks.map((t, i) =>
-                      t.handover_id ? (
-                        <button
-                          key={i}
-                          type="button"
-                          className="secondary btn-sm"
-                          onClick={() => onOpenHandover(t.handover_id!)}
-                        >
-                          {t.title}
-                        </button>
-                      ) : t.requirement_id ? (
-                        <button
-                          key={i}
-                          type="button"
-                          className="btn-sm"
-                          onClick={() =>
-                            onCreateForRequirement(
-                              proc.department_id,
-                              t.requirement_id!
-                            )
-                          }
-                        >
-                          {t.title}
-                        </button>
-                      ) : (
-                        <span key={i} className="advisory-chip">
-                          {t.title}
-                        </span>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           {result.missing_knowledge_dependencies.length > 0 && (
-            <div className="card stack">
-              <h2>
-                Missing or Unacknowledged Dependencies (
-                {result.missing_knowledge_dependencies.length})
-              </h2>
-              <div className="stack">
+            <div className="card list-panel">
+              <div className="list-panel-head">
+                <h2>
+                  Missing or Unacknowledged Dependencies (
+                  {result.missing_knowledge_dependencies.length})
+                </h2>
+              </div>
+              <ul className="divided-list">
                 {result.missing_knowledge_dependencies.map((dep) => (
-                  <div key={dep.requirement_id} className="dept-row row-between">
+                  <li key={dep.requirement_id} className="divided-row">
                     <div>
                       <strong>{dep.title}</strong>
                       <div
@@ -327,7 +327,7 @@ export function GraduationSimulatorPanel({
                           display: "flex",
                           flexWrap: "wrap",
                           gap: 8,
-                          marginTop: 6,
+                          marginTop: 4,
                           alignItems: "center",
                         }}
                       >
@@ -353,9 +353,9 @@ export function GraduationSimulatorPanel({
                         Create Handover
                       </button>
                     )}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </div>

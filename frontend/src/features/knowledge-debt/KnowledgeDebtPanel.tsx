@@ -38,12 +38,10 @@ export function KnowledgeDebtPanel({
     <div className="stack">
       <div className="row-between">
         <div>
-          <span className="eyebrow">{report.organisation_name}</span>
           <h1>Knowledge Debt &amp; Succession Readiness</h1>
-          <p>
-            Deterministic measurement backed by actual successor handover
-            acknowledgements ({report.acknowledged_weight} / {report.total_weight}{" "}
-            weight points).
+          <p style={{ marginTop: 4 }}>
+            Weighted readiness backed by successor-acknowledged handovers (
+            {report.acknowledged_weight} / {report.total_weight} weight points).
           </p>
         </div>
         <button type="button" onClick={onOpenSimulator}>
@@ -51,9 +49,15 @@ export function KnowledgeDebtPanel({
         </button>
       </div>
 
-      <div className="grid-kpis">
-        <div className="card card-powder">
-          <div className="eyebrow">Overall Readiness</div>
+      {/* Unified Enterprise Metric Strip */}
+      <div className="metric-strip" aria-label="Readiness metrics">
+        <div className="metric-cell">
+          <div className="metric-label">
+            <span>Overall Readiness</span>
+            <span className="badge" data-risk={report.risk_level}>
+              {RISK_LABEL[report.risk_level]}
+            </span>
+          </div>
           <div className="kpi-value">
             {report.overall_readiness !== null
               ? `${report.overall_readiness}%`
@@ -75,53 +79,47 @@ export function KnowledgeDebtPanel({
               />
             </div>
           )}
-          <span
-            className="badge"
-            data-risk={report.risk_level}
-            style={{ marginTop: 10 }}
-          >
-            {RISK_LABEL[report.risk_level]}
-          </span>
         </div>
 
-        <div className="card card-peach">
-          <div className="eyebrow">Knowledge Debt</div>
-          <div className="kpi-value" style={{ color: "var(--peach-text)" }}>
-            {report.knowledge_debt !== null
-              ? `${report.knowledge_debt}%`
-              : "N/A"}
+        <div className="metric-cell">
+          <div className="metric-label">Knowledge Debt</div>
+          <div className="kpi-value" style={{ color: "var(--warning)" }}>
+            {report.knowledge_debt !== null ? `${report.knowledge_debt}%` : "N/A"}
           </div>
           <small>
-            Unacknowledged operational burden ({report.acknowledged_weight}/
-            {report.total_weight} pts acknowledged)
+            {report.acknowledged_weight} of {report.total_weight} pts acknowledged
           </small>
         </div>
 
-        <div className="card card-critical">
-          <div className="eyebrow">Critical Gaps</div>
+        <div className="metric-cell">
+          <div className="metric-label">Critical Unacknowledged Gaps</div>
           <div className="kpi-value" style={{ color: "var(--critical)" }}>
             {report.missing_critical_requirements.length}
           </div>
-          <small>Surfaced independently of aggregate score</small>
+          <small>Tracked independently of aggregate score</small>
         </div>
       </div>
 
-      <div className="formula-well">
-        <strong>Formula:</strong> {report.formula}
+      <div className="formula-note">
+        <strong>Calculation:</strong> <code>{report.formula}</code>
       </div>
 
+      {/* Department Breakdown */}
       <div className="card stack">
-        <h2>Department Readiness Breakdown</h2>
+        <div className="card-header" style={{ marginBottom: 0, paddingBottom: 12 }}>
+          <h2>Department Readiness Breakdown</h2>
+          <small>{report.departments.length} departments</small>
+        </div>
         <div className="dept-grid">
           {report.departments.map((dept) => (
             <div key={dept.department_id} className="dept-row">
               <div className="row-between">
-                <strong>{dept.department_name}</strong>
+                <strong style={{ fontSize: "0.9rem" }}>{dept.department_name}</strong>
                 <span className="badge" data-risk={dept.risk_level}>
                   {RISK_LABEL[dept.risk_level]}
                 </span>
               </div>
-              <small style={{ fontWeight: 600, color: "var(--text-muted)" }}>
+              <small>
                 {dept.readiness_score !== null
                   ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
                   : "Not Configured"}
@@ -138,20 +136,29 @@ export function KnowledgeDebtPanel({
         </div>
       </div>
 
-      <div className="card stack">
-        <h2>
-          Unacknowledged Critical Knowledge Gaps (
-          {report.missing_critical_requirements.length})
-        </h2>
+      {/* Critical Gaps List */}
+      <div className="card list-panel">
+        <div className="list-panel-head">
+          <h2>
+            Unacknowledged Critical Knowledge Gaps (
+            {report.missing_critical_requirements.length})
+          </h2>
+          <small>Resolve by linking and acknowledging a handover</small>
+        </div>
         {report.missing_critical_requirements.length === 0 ? (
-          <p>All critical operational requirements are acknowledged.</p>
+          <div style={{ padding: 20 }}>
+            <p>All critical operational requirements are acknowledged.</p>
+          </div>
         ) : (
-          <div className="stack">
+          <ul className="divided-list">
             {report.missing_critical_requirements.map((req) => (
-              <div key={req.requirement_id} className="gap-item">
+              <li key={req.requirement_id} className="divided-row">
                 <div>
-                  <strong>{req.title}</strong>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                  <div className="row-title-line">
+                    <span className="dot-critical" aria-hidden="true" />
+                    <span>{req.title}</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
                     <small>{req.department_name}</small>
                     <small>&middot;</small>
                     <small>{req.weight} pts</small>
@@ -171,7 +178,7 @@ export function KnowledgeDebtPanel({
                 ) : (
                   <button
                     type="button"
-                    className="btn-sm"
+                    className="outline-accent btn-sm"
                     onClick={() =>
                       onCreateForRequirement(
                         req.department_id,
@@ -182,18 +189,19 @@ export function KnowledgeDebtPanel({
                     Create Handover
                   </button>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
 
-      <div className="card stack">
-        <div className="row-between">
+      {/* Checklist Table */}
+      <div className="card list-panel">
+        <div className="list-panel-head">
           <h2>Required Knowledge Checklist ({visibleReqs.length})</h2>
           <select
             aria-label="Filter requirements by department"
-            style={{ width: "auto", minWidth: 220 }}
+            style={{ width: "auto", minWidth: 200 }}
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
           >
@@ -213,7 +221,7 @@ export function KnowledgeDebtPanel({
                 <th>Requirement</th>
                 <th>Department</th>
                 <th>Weight</th>
-                <th>Critical</th>
+                <th>Criticality</th>
                 <th>State</th>
                 <th>Action</th>
               </tr>

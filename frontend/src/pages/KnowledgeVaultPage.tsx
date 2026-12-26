@@ -56,11 +56,10 @@ export function KnowledgeVaultPage({
     <div className="stack">
       <div className="row-between">
         <div>
-          <span className="eyebrow">Handover Repository</span>
           <h1>Knowledge Vault</h1>
-          <p>
-            Browse incoming and outgoing handovers, inspect lifecycle state, or
-            start a new handover.
+          <p style={{ marginTop: 4 }}>
+            Browse incoming and outgoing handovers, review transfer details, or
+            author a new handover.
           </p>
         </div>
         <Link to="/handovers/new">
@@ -68,8 +67,8 @@ export function KnowledgeVaultPage({
         </Link>
       </div>
 
-      <div className="card stack">
-        <div className="row-between">
+      <div className="card list-panel">
+        <div className="list-panel-head">
           <div className="tabs-well" role="group" aria-label="Handover view">
             <button
               type="button"
@@ -93,12 +92,12 @@ export function KnowledgeVaultPage({
               placeholder="Search handovers..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 210 }}
+              style={{ width: 200 }}
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ width: 170 }}
+              style={{ width: 155 }}
             >
               <option value="">All Statuses</option>
               <option value="Draft">Draft</option>
@@ -109,7 +108,7 @@ export function KnowledgeVaultPage({
           </div>
         </div>
 
-        {error && <div className="alert-error">{error}</div>}
+        {error && <div style={{ padding: 16 }}><div className="alert-error">{error}</div></div>}
         {loading ? (
           <div className="loading-panel">
             <div className="loading-bar" aria-hidden="true" />
@@ -137,7 +136,7 @@ export function KnowledgeVaultPage({
                     <td>
                       <Link
                         to={`/handovers/${encodeURIComponent(h.handover_id)}`}
-                        style={{ fontWeight: 650, color: "var(--accent)" }}
+                        style={{ fontWeight: 600, color: "var(--accent)" }}
                       >
                         {h.title || "(Untitled draft)"}
                       </Link>

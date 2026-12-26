@@ -285,6 +285,14 @@ export function HandoverDetailPage({
               </div>
             )}
           </div>
+
+          <div>
+            <Link to="/">
+              <button type="button" className="quiet">
+                &larr; Back to Knowledge Debt Dashboard
+              </button>
+            </Link>
+          </div>
         </div>
 
         <aside className="stack">
@@ -356,14 +364,6 @@ export function HandoverDetailPage({
             )}
           </div>
         </aside>
-      </div>
-
-      <div>
-        <Link to="/">
-          <button type="button" className="quiet">
-            &larr; Back to Knowledge Debt Dashboard
-          </button>
-        </Link>
       </div>
     </div>
   );
