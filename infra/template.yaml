@@ -109,6 +109,7 @@ Resources:
           - POST
           - PATCH
           - OPTIONS
+        MaxAge: 300
       Auth:
         DefaultAuthorizer: CognitoJwtAuthorizer
         Authorizers:
@@ -125,6 +126,8 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       AttributeDefinitions:
         - AttributeName: handover_id
           AttributeType: S
@@ -183,6 +186,8 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       AttributeDefinitions:
         - AttributeName: PK
           AttributeType: S
@@ -197,6 +202,16 @@ Resources:
   AttachmentsBucket:
     Type: AWS::S3::Bucket
     Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: CleanupOldVersionsAndIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
@@ -250,7 +265,6 @@ Resources:
                 - dynamodb:PutItem
                 - dynamodb:UpdateItem
                 - dynamodb:Query
-                - dynamodb:Scan
               Resource:
                 - !GetAtt HandoversTable.Arn
                 - !Sub '${HandoversTable.Arn}/index/*'
@@ -259,8 +273,14 @@ Resources:
                 - !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action:
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action:
                 - s3:PutObject
                 - s3:GetObject
+                - s3:GetObjectVersion
               Resource: !Sub '${AttachmentsBucket.Arn}/*'
             - !If
               - EnableBedrock

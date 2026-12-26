@@ -22,12 +22,12 @@ export function App() {
   const [booting, setBooting] = useState(true);
 
   const loadSession = useCallback(async () => {
-    let detectedMode: AppMode = appConfig.mode;
+    let detectedMode: AppMode = import.meta.env.PROD ? "aws" : appConfig.mode;
     try {
       const health = await apiClient.health();
-      detectedMode = health.mode;
-      setMode(health.mode);
-      setActiveApiMode(health.mode);
+      detectedMode = import.meta.env.PROD ? "aws" : health.mode;
+      setMode(detectedMode);
+      setActiveApiMode(detectedMode);
       setBedrockEnabled(health.bedrockEnabled);
     } catch {
       // Keep configured VITE_APP_MODE when health is unreachable
@@ -95,7 +95,7 @@ export function App() {
         mode={mode}
         bedrockEnabled={bedrockEnabled}
         onSwitchLocalUser={
-          mode === "local"
+          !import.meta.env.PROD && mode === "local"
             ? (id) => void handleSwitchLocalUser(id)
             : undefined
         }

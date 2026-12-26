@@ -75,17 +75,18 @@ function TransferIllustration() {
 }
 
 export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
+  const isLocalDev = !import.meta.env.PROD && mode === "local";
   const [accounts, setAccounts] = useState<SuccessionMember[]>([]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(mode === "local");
+  const [loading, setLoading] = useState(isLocalDev);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      if (mode !== "local") return;
+      if (!isLocalDev) return;
       try {
         const res = await apiClient.listLocalAccounts();
         if (active) setAccounts(res.accounts);
@@ -105,7 +106,7 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [isLocalDev]);
 
   async function handleLocalLogin(memberId: string) {
     setError(null);
@@ -159,7 +160,7 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
         <section className="login-box">
           {error && <div className="alert-error">{error}</div>}
 
-          {mode === "local" ? (
+          {isLocalDev ? (
             <>
               <div>
                 <span className="eyebrow">Aster Robotics Society</span>

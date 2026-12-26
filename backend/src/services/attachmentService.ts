@@ -6,7 +6,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { validateAttachmentRequest } from "../domain/validation";
+import { validateAttachmentRequest, MAX_ATTACHMENT_BYTES } from "../domain/validation";
 import type { MemoryDataStore } from "../repositories/memoryStore";
 import type { ContinuityDataStore } from "../repositories/store";
 import {
@@ -96,6 +96,7 @@ export class AttachmentService {
       return attachment;
     }
 
+    let s3VersionId: string | undefined;
     if (this.mode === "aws" && this.s3) {
       try {
         const head = await this.s3.send(
@@ -105,15 +106,28 @@ export class AttachmentService {
           })
         );
         if (
-          typeof head.ContentLength === "number" &&
-          head.ContentLength <= 0
+          typeof head.ContentLength !== "number" ||
+          head.ContentLength <= 0 ||
+          head.ContentLength > MAX_ATTACHMENT_BYTES
         ) {
           throw new HttpError(
             400,
-            "EMPTY_UPLOAD",
-            "Uploaded S3 object is empty."
+            "INVALID_FILE_SIZE",
+            "Uploaded S3 object has invalid or oversized ContentLength."
           );
         }
+        if (
+          head.ContentType &&
+          head.ContentType.split(";")[0].trim().toLowerCase() !==
+            attachment.content_type.toLowerCase()
+        ) {
+          throw new HttpError(
+            400,
+            "CONTENT_TYPE_MISMATCH",
+            "Uploaded S3 object Content-Type does not match signed metadata."
+          );
+        }
+        s3VersionId = head.VersionId;
       } catch (err) {
         if (err instanceof HttpError) throw err;
         throw new HttpError(
@@ -125,7 +139,6 @@ export class AttachmentService {
     } else if ("localAttachmentBytes" in this.store) {
       const mem = this.store as MemoryDataStore;
       if (!mem.localAttachmentBytes.has(attachment.s3_object_key)) {
-        // Store placeholder bytes if local upload came via metadata-only call
         mem.localAttachmentBytes.set(
           attachment.s3_object_key,
           Buffer.from(`Fictional attachment: ${attachment.file_name}\n`, "utf8")
@@ -135,6 +148,7 @@ export class AttachmentService {
 
     const committed: Attachment = {
       ...attachment,
+      ...(s3VersionId ? { s3_version_id: s3VersionId } : {}),
       status: "Committed",
     };
     await this.store.putAttachmentRecord(committed);
@@ -166,6 +180,9 @@ export class AttachmentService {
         new GetObjectCommand({
           Bucket: this.bucketName,
           Key: attachment.s3_object_key,
+          ...(attachment.s3_version_id
+            ? { VersionId: attachment.s3_version_id }
+            : {}),
           ResponseContentDisposition: `attachment; filename="${safeName}"`,
         }),
         { expiresIn: PRESIGNED_TTL_SECONDS }

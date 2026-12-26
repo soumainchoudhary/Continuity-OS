@@ -23,9 +23,26 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", `http://localhost:${port}`);
+  const MAX_BODY_BYTES = 16 * 1024 * 1024;
   const chunks: Buffer[] = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      res.writeHead(413, {
+        "content-type": "application/json",
+        "x-content-type-options": "nosniff",
+      });
+      res.end(
+        JSON.stringify({
+          error: "PAYLOAD_TOO_LARGE",
+          message: "Request body exceeds 16 MiB limit.",
+        })
+      );
+      return;
+    }
+    chunks.push(buf);
   }
   const rawBody = Buffer.concat(chunks).toString("utf8");
   let parsedBody: unknown = undefined;

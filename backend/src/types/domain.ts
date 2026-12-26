@@ -53,6 +53,7 @@ export interface Attachment {
   attachment_id: string;
   handover_id: string;
   s3_object_key: string;
+  s3_version_id?: string;
   file_name: string;
   content_type: string;
   size_bytes: number;

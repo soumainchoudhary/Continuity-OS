@@ -105,6 +105,11 @@ export const apiClient = {
   },
 
   listLocalAccounts() {
+    if (import.meta.env.PROD || activeMode === "aws") {
+      return Promise.reject(
+        new ApiRequestError(403, "FORBIDDEN", "Local accounts are disabled in AWS production builds.")
+      );
+    }
     return apiRequest<{ accounts: SuccessionMember[]; mode: "local" }>(
       "/auth/local-accounts",
       {},
@@ -113,6 +118,9 @@ export const apiClient = {
   },
 
   async localLogin(memberId: string) {
+    if (import.meta.env.PROD || activeMode === "aws") {
+      throw new ApiRequestError(403, "FORBIDDEN", "Local login is disabled in AWS production builds.");
+    }
     const res = await apiRequest<{
       token: string;
       user: SuccessionMember;

@@ -70,7 +70,30 @@ test("auth config separates local and aws modes safely", () => {
 test("production vite build disables sourcemaps and security guards block unsafe URLs or secrets", async () => {
   const viteConfig = fs.readFileSync(path.join(frontendRoot, "vite.config.ts"), "utf8");
   assert.match(viteConfig, /sourcemap:\s*false/);
-  const guards = fs.readFileSync(path.join(frontendRoot, "src", "security", "guards.ts"), "utf8");
-  assert.match(guards, /parsed\.protocol !== "https:"/);
-  assert.match(guards, /PRIVATE KEY/);
+
+  const { detectSensitiveContent, assertSecureAwsApiBaseUrl } = await import("../src/security/guards.ts");
+  assert.deepEqual(detectSensitiveContent(["Routine exhibition logistics check"]), []);
+  assert.ok(detectSensitiveContent(["key AKIAIOSFODNN7EXAMPLE leaked"]).includes("AWS Access Key ID"));
+  assert.ok(detectSensitiveContent(["-----BEGIN RSA PRIVATE KEY-----"]).includes("Private Key Block"));
+  assert.throws(() => assertSecureAwsApiBaseUrl("http://insecure.example.com"), /non-HTTPS/);
+
+  const amplifyYml = fs.readFileSync(path.join(frontendRoot, "..", "amplify.yml"), "utf8");
+  assert.match(amplifyYml, /Strict-Transport-Security/);
+  assert.match(amplifyYml, /Content-Security-Policy/);
+});
+
+test("production vite build strips local demo auth paths and emits no sourcemaps", async () => {
+  const distAssetsDir = path.join(frontendRoot, "dist", "assets");
+  if (!fs.existsSync(distAssetsDir)) return;
+  const files = fs.readdirSync(distAssetsDir);
+  assert.ok(files.some((f) => f.endsWith(".js")), "Expected compiled JS bundle in dist/assets");
+  assert.equal(
+    files.filter((f) => f.endsWith(".map")).length,
+    0,
+    "Production dist/assets must not emit .map sourcemaps"
+  );
+  for (const file of files.filter((f) => f.endsWith(".js"))) {
+    const code = fs.readFileSync(path.join(distAssetsDir, file), "utf8");
+    assert.doesNotMatch(code, /\/auth\/local-login|\/auth\/local-accounts|Choose your identity/);
+  }
 });

@@ -132,8 +132,13 @@ export class AuthService {
     } catch {
       throw new HttpError(401, "UNAUTHORIZED", "Invalid local token payload.");
     }
-    if (payload.exp < Date.now()) {
-      throw new HttpError(401, "UNAUTHORIZED", "Local session expired.");
+    if (
+      typeof payload?.userId !== "string" ||
+      typeof payload?.exp !== "number" ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp < Date.now()
+    ) {
+      throw new HttpError(401, "UNAUTHORIZED", "Local session expired or invalid.");
     }
 
     const members = await this.store.listMembers();

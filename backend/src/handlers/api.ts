@@ -85,9 +85,61 @@ function getHeader(
 function json(statusCode: number, body: unknown): ApiResponse {
   return {
     statusCode,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    },
     body,
   };
+}
+
+async function assertKnownOrganisationFields(
+  store: ContinuityDataStore,
+  options: {
+    requirementIds?: string[];
+    recipientIds?: string[];
+    senderUserId?: string;
+  }
+): Promise<void> {
+  if (options.requirementIds && options.requirementIds.length > 0) {
+    const snap = await store.loadSuccessionSnapshot();
+    const validReqs = new Set(snap.requirements.map((r) => r.requirement_id));
+    const unknown = options.requirementIds.filter((id) => !validReqs.has(id));
+    if (unknown.length > 0) {
+      throw new HttpError(
+        400,
+        "VALIDATION_ERROR",
+        `Unknown requirement_id(s): ${unknown.join(", ")}`
+      );
+    }
+  }
+  if (options.recipientIds && options.recipientIds.length > 0) {
+    const members = await store.listMembers();
+    const validMembers = new Set<string>();
+    for (const m of members) {
+      validMembers.add(m.member_id);
+      if (m.cognito_sub) validMembers.add(m.cognito_sub);
+    }
+    const invalid = options.recipientIds.filter((id) => !validMembers.has(id));
+    if (invalid.length > 0) {
+      throw new HttpError(
+        400,
+        "VALIDATION_ERROR",
+        "Recipient must be an authorized member of the organisation."
+      );
+    }
+    if (
+      options.senderUserId &&
+      options.recipientIds.includes(options.senderUserId)
+    ) {
+      throw new HttpError(
+        400,
+        "VALIDATION_ERROR",
+        "Sender cannot assign themselves as the successor."
+      );
+    }
+  }
 }
 
 export async function handleApiRequest(
@@ -256,6 +308,11 @@ export async function handleApiRequest(
 
       if (method === "POST") {
         const input = validateDraftInput(req.body ?? {});
+        await assertKnownOrganisationFields(deps.store, {
+          requirementIds: input.requirement_ids,
+          recipientIds: input.recipient_user_ids,
+          senderUserId: caller.userId,
+        });
         const now = new Date().toISOString();
         const handover: Handover = {
           handover_id: randomUUID(),
@@ -317,6 +374,11 @@ export async function handleApiRequest(
         }
         assertCanEditHandover(caller.userId, existing);
         const input = validateDraftInput(req.body ?? {});
+        await assertKnownOrganisationFields(deps.store, {
+          requirementIds: input.requirement_ids,
+          recipientIds: input.recipient_user_ids,
+          senderUserId: caller.userId,
+        });
         const expectedUpdatedAt = input.expectedUpdatedAt ?? existing.updated_at;
         const { expectedUpdatedAt: _ignored, ...fields } = input;
         const updated = await deps.store.updateHandoverRecord(
@@ -353,6 +415,11 @@ export async function handleApiRequest(
               (x): x is string => typeof x === "string" && x.trim().length > 0
             )
           : existing.recipient_user_ids;
+
+        await assertKnownOrganisationFields(deps.store, {
+          recipientIds: nextRecipients,
+          senderUserId: caller.userId,
+        });
 
         if (
           existing.status === "Shared" &&
@@ -515,11 +582,14 @@ export async function handleApiRequest(
       const buf =
         mem.localAttachmentBytes?.get(attachment.s3_object_key) ??
         Buffer.from(`Fictional attachment: ${attachment.file_name}\n`, "utf8");
+      const safeFileName = attachment.file_name.replace(/["\r\n]/g, "_");
       return {
         statusCode: 200,
         headers: {
           "content-type": attachment.content_type,
-          "content-disposition": `attachment; filename="${attachment.file_name}"`,
+          "content-disposition": `attachment; filename="${safeFileName}"`,
+          "x-content-type-options": "nosniff",
+          "cache-control": "no-store",
         },
         body: null,
         rawBuffer: buf,
@@ -528,7 +598,7 @@ export async function handleApiRequest(
 
     return json(404, {
       error: "NOT_FOUND",
-      message: `Route not found: ${method} ${normalizedPath}`,
+      message: "Requested API route was not found.",
     });
   } catch (err: unknown) {
     if (err instanceof HttpError) {
@@ -538,7 +608,10 @@ export async function handleApiRequest(
         ...(err.details ? { details: err.details } : {}),
       });
     }
-    const message = err instanceof Error ? err.message : "Internal server error.";
-    return json(500, { error: "INTERNAL_ERROR", message });
+    console.error("[ContinuityOS API Error]", err);
+    return json(500, {
+      error: "INTERNAL_ERROR",
+      message: "An unexpected internal error occurred.",
+    });
   }
 }

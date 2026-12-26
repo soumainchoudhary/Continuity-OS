@@ -278,4 +278,31 @@ test("Security & RBAC: IDOR rejected, AWS mode rejects local tokens, Cognito sub
     mapped
   );
   assert.equal(filtered.length, 1);
+
+  // Unknown requirement_ids and external recipient IDs are rejected
+  const linaToken = await loginAs(deps, "aster-lina");
+  const badReq = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: { title: "Bad req link", requirement_ids: ["req-does-not-exist"] },
+    },
+    deps
+  );
+  assert.equal(badReq.statusCode, 400);
+
+  const badRecipient = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: { title: "Bad recipient", recipient_user_ids: ["external-intruder"] },
+    },
+    deps
+  );
+  assert.equal(badRecipient.statusCode, 400);
+  assert.equal(badRecipient.headers?.["x-content-type-options"], "nosniff");
 });
