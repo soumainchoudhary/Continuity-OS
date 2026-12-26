@@ -45,10 +45,10 @@ export function AppShell({
         <div className="sidebar-head">
           <div className="brand">
             <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" fill="none">
-              <rect width="32" height="32" rx="7" fill="#2353d4" />
+              <rect width="32" height="32" rx="7" fill="#0f766e" />
               <path
                 d="M16 16l-4.2-4.8C7.5 6.4 3 18.8 10 21.8q2.8 1.2 5.4-2l6.2-7.8"
-                stroke="#bfdbfe"
+                stroke="#99f6e4"
                 strokeWidth="2.6"
                 strokeLinecap="round"
               />
