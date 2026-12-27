@@ -67,37 +67,53 @@ async function apiRequest<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${appConfig.apiBaseUrl}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-  });
+  const method = (options.method ?? "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? 2 : 1;
 
-  const text = await res.text();
-  let body: { error?: string; message?: string } | null = null;
-  if (text) {
-    try {
-      body = JSON.parse(text) as { error?: string; message?: string };
-    } catch {
-      body = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const res = await fetch(`${appConfig.apiBaseUrl}${path}`, {
+      ...options,
+      headers,
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
+
+    const text = await res.text();
+    let body: { error?: string; message?: string } | null = null;
+    if (text) {
+      try {
+        body = JSON.parse(text) as { error?: string; message?: string };
+      } catch {
+        body = null;
+      }
     }
+
+    if (res.status === 401 && requireAuth) {
+      setLocalToken(null);
+      unauthorizedHandler?.();
+    }
+
+    if (!res.ok) {
+      const transientProxyError = res.status >= 500 && !body && attempt < maxAttempts;
+      if (transientProxyError) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        continue;
+      }
+      const fallbackMsg =
+        res.status >= 500 && !body && activeMode === "local"
+          ? "Backend server unreachable on port 4000."
+          : `Request failed (${res.status})`;
+      throw new ApiRequestError(
+        res.status,
+        body?.error ?? `HTTP_${res.status}`,
+        body?.message ?? fallbackMsg
+      );
+    }
+    return body as T;
   }
 
-  if (res.status === 401 && requireAuth) {
-    setLocalToken(null);
-    unauthorizedHandler?.();
-  }
-
-  if (!res.ok) {
-    throw new ApiRequestError(
-      res.status,
-      body?.error ?? `HTTP_${res.status}`,
-      body?.message ?? `Request failed (${res.status})`
-    );
-  }
-  return body as T;
+  throw new ApiRequestError(500, "HTTP_500", "Request failed (500)");
 }
 
 export const apiClient = {
