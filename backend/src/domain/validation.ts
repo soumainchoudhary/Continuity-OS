@@ -7,6 +7,7 @@ import {
   type PendingTask,
   type ReferenceLink,
   type SimulationRequest,
+  type SuccessionMember,
   type ValidationError,
 } from "../types/domain";
 
@@ -298,5 +299,177 @@ export function validateSimulationRequest(payload: unknown): SimulationRequest {
       typeof raw.department_id === "string" && raw.department_id.trim()
         ? raw.department_id.trim()
         : undefined,
+  };
+}
+
+function slugId(prefix: string, label: string): string {
+  const clean = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 36);
+  return clean || `${prefix}-${Date.now()}`;
+}
+
+export function validateDepartmentInput(payload: unknown): {
+  department_id: string;
+  name: string;
+  description: string;
+} {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new HttpError(400, "INVALID_PAYLOAD", "Request body must be a JSON object.");
+  }
+  const raw = payload as Record<string, unknown>;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) {
+    throw new HttpError(400, "VALIDATION_ERROR", "Department / Team name is required.");
+  }
+  const description = typeof raw.description === "string" ? raw.description.trim() : "";
+  const department_id =
+    typeof raw.department_id === "string" && raw.department_id.trim()
+      ? raw.department_id.trim()
+      : slugId("dept", name);
+  return { department_id, name, description };
+}
+
+export function validateMemberInput(
+  payload: unknown,
+  organisationId: string
+): SuccessionMember {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new HttpError(400, "INVALID_PAYLOAD", "Request body must be a JSON object.");
+  }
+  const raw = payload as Record<string, unknown>;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const email = typeof raw.email === "string" ? raw.email.trim() : "";
+  const role_title = typeof raw.role_title === "string" ? raw.role_title.trim() : "";
+  const department_id =
+    typeof raw.department_id === "string" ? raw.department_id.trim() : "";
+  const designation: SuccessionMember["designation"] =
+    raw.designation === "outgoing" ||
+    raw.designation === "incoming" ||
+    raw.designation === "coordinator"
+      ? raw.designation
+      : "coordinator";
+
+  if (!name || !email || !role_title || !department_id) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "name, email, role_title, and department_id are required."
+    );
+  }
+  const member_id =
+    typeof raw.member_id === "string" && raw.member_id.trim()
+      ? raw.member_id.trim()
+      : slugId("member", name);
+  return {
+    member_id,
+    organisation_id: organisationId,
+    name,
+    email,
+    role_title,
+    designation,
+    department_id,
+    cognito_sub:
+      typeof raw.cognito_sub === "string" && raw.cognito_sub.trim()
+        ? raw.cognito_sub.trim()
+        : null,
+  };
+}
+
+export function validateRequirementInput(payload: unknown) {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new HttpError(400, "INVALID_PAYLOAD", "Request body must be a JSON object.");
+  }
+  const raw = payload as Record<string, unknown>;
+  const department_id =
+    typeof raw.department_id === "string" ? raw.department_id.trim() : "";
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const description = typeof raw.description === "string" ? raw.description.trim() : "";
+  const weight = Number(raw.weight);
+  const critical = Boolean(raw.critical);
+  const reviewDays =
+    raw.review_interval_days === null || raw.review_interval_days === undefined || raw.review_interval_days === ""
+      ? null
+      : Number(raw.review_interval_days);
+
+  if (!department_id || !title || !Number.isFinite(weight) || weight <= 0) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "department_id, title, and a positive weight are required."
+    );
+  }
+  if (reviewDays !== null && (!Number.isFinite(reviewDays) || reviewDays <= 0)) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "review_interval_days must be a positive number of days when provided."
+    );
+  }
+  const requirement_id =
+    typeof raw.requirement_id === "string" && raw.requirement_id.trim()
+      ? raw.requirement_id.trim()
+      : slugId("req", title);
+  return {
+    requirement_id,
+    department_id,
+    title,
+    description,
+    weight,
+    critical,
+    handover_id:
+      typeof raw.handover_id === "string" && raw.handover_id.trim()
+        ? raw.handover_id.trim()
+        : null,
+    review_interval_days: reviewDays,
+  };
+}
+
+export function validateProcessInput(payload: unknown) {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new HttpError(400, "INVALID_PAYLOAD", "Request body must be a JSON object.");
+  }
+  const raw = payload as Record<string, unknown>;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const description = typeof raw.description === "string" ? raw.description.trim() : "";
+  const department_id =
+    typeof raw.department_id === "string" ? raw.department_id.trim() : "";
+  const responsible_member_id =
+    typeof raw.responsible_member_id === "string"
+      ? raw.responsible_member_id.trim()
+      : "";
+  const assigned_successor_id =
+    typeof raw.assigned_successor_id === "string" &&
+    raw.assigned_successor_id.trim()
+      ? raw.assigned_successor_id.trim()
+      : null;
+  const required_requirement_ids = Array.isArray(raw.required_requirement_ids)
+    ? raw.required_requirement_ids.filter(
+        (id): id is string => typeof id === "string" && id.trim().length > 0
+      )
+    : [];
+
+  if (!name || !department_id || !responsible_member_id) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "name, department_id, and responsible_member_id are required."
+    );
+  }
+  const process_id =
+    typeof raw.process_id === "string" && raw.process_id.trim()
+      ? raw.process_id.trim()
+      : slugId("proc", name);
+
+  return {
+    process_id,
+    name,
+    description,
+    department_id,
+    responsible_member_id,
+    assigned_successor_id,
+    required_requirement_ids,
   };
 }

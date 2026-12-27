@@ -10,6 +10,7 @@ import {
 
 interface LocalTokenPayload {
   userId: string;
+  organisationId: string;
   exp: number;
 }
 
@@ -47,6 +48,7 @@ export class AuthService {
     }
     const payload: LocalTokenPayload = {
       userId: member.member_id,
+      organisationId: member.organisation_id,
       exp: Date.now() + 1000 * 60 * 60 * 12,
     };
     const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -134,6 +136,7 @@ export class AuthService {
     }
     if (
       typeof payload?.userId !== "string" ||
+      typeof payload?.organisationId !== "string" ||
       typeof payload?.exp !== "number" ||
       !Number.isFinite(payload.exp) ||
       payload.exp < Date.now()
@@ -146,8 +149,16 @@ export class AuthService {
     if (!member) {
       throw new HttpError(401, "UNAUTHORIZED", "Unknown member.");
     }
+    if (member.organisation_id !== payload.organisationId) {
+      throw new HttpError(
+        403,
+        "FORBIDDEN",
+        "Session token does not belong to this workspace."
+      );
+    }
     return {
       userId: member.member_id,
+      organisationId: member.organisation_id,
       email: member.email,
       displayName: member.name,
     };

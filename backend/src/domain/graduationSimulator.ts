@@ -171,6 +171,27 @@ export function runGraduationSimulation(input: {
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });
+      } else if (req.status === "Stale") {
+        reasons.push({
+          code: "expired_verification",
+          explanation: `Verification for "${req.title}" expired (${req.expires_at?.slice(0, 10) ?? "past SLA"}) and requires re-acknowledgement.`,
+          requirement_id: req.requirement_id,
+          handover_id: req.resolved_handover_id,
+        });
+        tasks.push({
+          title: `Re-verify "${req.title}"`,
+          requirement_id: req.requirement_id,
+          handover_id: req.resolved_handover_id,
+        });
+        correctiveActionMap.set(`renew-${req.requirement_id}`, {
+          action_id: `sim-renew-${req.requirement_id}`,
+          priority: req.critical ? "critical" : "high",
+          title: `Re-verify expired "${req.title}"`,
+          description: `Verification SLA expired for "${proc.name}" in ${deptName}.`,
+          department_id: proc.department_id,
+          requirement_id: req.requirement_id,
+          handover_id: req.resolved_handover_id,
+        });
       } else if (req.status === "Shared") {
         unacknowledgedTransferMap.set(req.requirement_id, {
           requirement_id: req.requirement_id,
@@ -211,7 +232,9 @@ export function runGraduationSimulation(input: {
       (r) =>
         r.code === "role_unassigned" ||
         r.code === "missing_mandatory_requirement" ||
-        r.code === "sole_owner_untransferred"
+        r.code === "sole_owner_untransferred" ||
+        (r.code === "expired_verification" &&
+          reqViewMap.get(r.requirement_id ?? "")?.critical)
     );
 
     affectedProcesses.push({

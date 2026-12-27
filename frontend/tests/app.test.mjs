@@ -94,6 +94,9 @@ test("production vite build strips local demo auth paths and emits no sourcemaps
   );
   for (const file of files.filter((f) => f.endsWith(".js"))) {
     const code = fs.readFileSync(path.join(distAssetsDir, file), "utf8");
-    assert.doesNotMatch(code, /\/auth\/local-login|\/auth\/local-accounts|Choose your identity/);
+    assert.doesNotMatch(
+      code,
+      /\/auth\/local-login|\/auth\/local-accounts|\/auth\/local-preset|Choose your identity/
+    );
   }
 });

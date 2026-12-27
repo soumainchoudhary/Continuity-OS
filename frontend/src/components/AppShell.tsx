@@ -1,10 +1,23 @@
 import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import type { AppMode, SuccessionMember } from "../types/api";
+import type {
+  AppMode,
+  SuccessionMember,
+  WorkspaceDomain,
+  WorkspaceMetadata,
+} from "../types/api";
+
+const DOMAIN_SUBLABEL: Record<WorkspaceDomain, string> = {
+  engineering: "Bus-Factor & Runbooks",
+  agency: "Client Transitions",
+  compliance: "Compliance & Shift Ops",
+  society: "Handover Vault",
+};
 
 interface AppShellProps {
   user: SuccessionMember & { userId: string };
   members: SuccessionMember[];
+  workspace: WorkspaceMetadata;
   mode: AppMode;
   bedrockEnabled: boolean;
   onSwitchLocalUser?: (memberId: string) => void;
@@ -29,6 +42,7 @@ function Avatar({ name }: { name: string }) {
 export function AppShell({
   user,
   members,
+  workspace,
   mode,
   bedrockEnabled: _bedrockEnabled,
   onSwitchLocalUser,
@@ -104,7 +118,13 @@ export function AppShell({
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2 9l10-5 10 5-10 5z M6 11v6q6 5 12 0v-6" />
               </svg>
-              Graduation Simulator
+              Impact Simulator
+            </NavLink>
+            <NavLink to="/setup" className={navClass}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.4-6.4-2.1 2.1M7.7 16.3l-2.1 2.1m0-12.8 2.1 2.1m8.6 8.6 2.1 2.1M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" />
+              </svg>
+              Workspace Setup
             </NavLink>
           </nav>
 
@@ -132,9 +152,9 @@ export function AppShell({
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
               <path d="M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0m4-3a3.5 3.5 0 0 1 0 7m2 3q4 1 4 7" />
             </svg>
-            <span>Aster Robotics Society</span>
+            <span>{workspace.organisation_name}</span>
             <span className="topbar-divider" aria-hidden="true" />
-            <span className="topbar-sub">Handover Vault</span>
+            <span className="topbar-sub">{DOMAIN_SUBLABEL[workspace.domain]}</span>
           </div>
 
           {!import.meta.env.PROD && mode === "local" && onSwitchLocalUser ? (
@@ -148,15 +168,17 @@ export function AppShell({
                 <path d="M6 9l6 6 6-6" />
               </svg>
               <select
-                aria-label="Switch active member account"
+                aria-label="Switch member in current workspace"
                 value={user.member_id}
                 onChange={(e) => onSwitchLocalUser(e.target.value)}
               >
-                {members.map((m) => (
-                  <option key={m.member_id} value={m.member_id}>
-                    {m.name} ({m.designation})
-                  </option>
-                ))}
+                {members
+                  .filter((m) => m.organisation_id === workspace.organisation_id)
+                  .map((m) => (
+                    <option key={m.member_id} value={m.member_id}>
+                      {m.name} ({m.designation})
+                    </option>
+                  ))}
               </select>
             </label>
           ) : (

@@ -19,6 +19,8 @@ import {
   type KnowledgeRequirement,
   type OperationalProcess,
   type SuccessionMember,
+  type WorkspaceDomain,
+  type WorkspaceMetadata,
 } from "../types/domain";
 import {
   ORGANISATION_ID,
@@ -51,29 +53,52 @@ function getTables() {
   };
 }
 
+function getOrgMetaFromEnv(): WorkspaceMetadata {
+  const domainRaw = process.env.DEFAULT_WORKSPACE_DOMAIN?.trim();
+  const domain: WorkspaceDomain =
+    domainRaw === "engineering" ||
+    domainRaw === "agency" ||
+    domainRaw === "compliance" ||
+    domainRaw === "society"
+      ? domainRaw
+      : "society";
+  return {
+    organisation_id: process.env.DEFAULT_ORGANISATION_ID?.trim() || ORGANISATION_ID,
+    organisation_name:
+      process.env.DEFAULT_ORGANISATION_NAME?.trim() || ORGANISATION_NAME,
+    domain,
+  };
+}
+
 export class DynamoDataStore implements ContinuityDataStore {
   private readonly doc = createDocClient();
 
+  async getWorkspaceMeta(): Promise<WorkspaceMetadata> {
+    return getOrgMetaFromEnv();
+  }
+
   async authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember> {
     const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
     if (!successionTable) {
       throw new HttpError(500, "CONFIGURATION_ERROR", "SUCCESSION_TABLE not configured.");
     }
     const items = await this.queryOrgItems(
       successionTable,
-      `ORG#${ORGANISATION_ID}`,
+      `ORG#${organisation_id}`,
       "MEMBER#"
     );
     const members = items.map((i) => i as unknown as SuccessionMember);
-    return matchProductionCognitoMember(members, user);
+    return matchProductionCognitoMember(members, user, organisation_id);
   }
 
   async listMembers(): Promise<SuccessionMember[]> {
     const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
     if (!successionTable) return [];
     const items = await this.queryOrgItems(
       successionTable,
-      `ORG#${ORGANISATION_ID}`,
+      `ORG#${organisation_id}`,
       "MEMBER#"
     );
     return items.map((i) => i as unknown as SuccessionMember);
@@ -278,9 +303,10 @@ export class DynamoDataStore implements ContinuityDataStore {
       );
     }
 
+    const meta = getOrgMetaFromEnv();
     const items = await this.queryOrgItems(
       successionTable,
-      `ORG#${ORGANISATION_ID}`
+      `ORG#${meta.organisation_id}`
     );
     const departments = items
       .filter((i) => String(i.SK).startsWith("DEPT#"))
@@ -304,11 +330,16 @@ export class DynamoDataStore implements ContinuityDataStore {
       })
     );
     const allHandovers = (handoversRes.Items ?? []) as Handover[];
-    const handovers = filterHandoversForOrganisation(allHandovers, members);
+    const handovers = filterHandoversForOrganisation(
+      allHandovers,
+      members,
+      meta.organisation_id
+    );
 
     return {
-      organisationId: ORGANISATION_ID,
-      organisationName: ORGANISATION_NAME,
+      organisationId: meta.organisation_id,
+      organisationName: meta.organisation_name,
+      domain: meta.domain,
       departments,
       members,
       requirements: departmentId
@@ -319,6 +350,77 @@ export class DynamoDataStore implements ContinuityDataStore {
         : processesAll,
       handovers,
     };
+  }
+
+  async upsertDepartment(department: Department): Promise<Department> {
+    const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
+    await this.doc.send(
+      new PutCommand({
+        TableName: successionTable,
+        Item: {
+          PK: `ORG#${organisation_id}`,
+          SK: `DEPT#${department.department_id}`,
+          entity_type: "department",
+          ...department,
+        },
+      })
+    );
+    return department;
+  }
+
+  async upsertMember(member: SuccessionMember): Promise<SuccessionMember> {
+    const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
+    const clean = { ...member, organisation_id };
+    await this.doc.send(
+      new PutCommand({
+        TableName: successionTable,
+        Item: {
+          PK: `ORG#${organisation_id}`,
+          SK: `MEMBER#${clean.member_id}`,
+          entity_type: "member",
+          ...clean,
+        },
+      })
+    );
+    return clean;
+  }
+
+  async upsertRequirement(
+    req: KnowledgeRequirement
+  ): Promise<KnowledgeRequirement> {
+    const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
+    await this.doc.send(
+      new PutCommand({
+        TableName: successionTable,
+        Item: {
+          PK: `ORG#${organisation_id}`,
+          SK: `REQ#${req.requirement_id}`,
+          entity_type: "requirement",
+          ...req,
+        },
+      })
+    );
+    return req;
+  }
+
+  async upsertProcess(proc: OperationalProcess): Promise<OperationalProcess> {
+    const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
+    await this.doc.send(
+      new PutCommand({
+        TableName: successionTable,
+        Item: {
+          PK: `ORG#${organisation_id}`,
+          SK: `PROC#${proc.process_id}`,
+          entity_type: "process",
+          ...proc,
+        },
+      })
+    );
+    return proc;
   }
 
   private async queryOrgItems(

@@ -19,6 +19,7 @@ interface KnowledgeDebtPanelProps {
   onOpenHandover: (handoverId: string) => void;
   onCreateForRequirement: (departmentId: string, requirementId: string) => void;
   onOpenSimulator: () => void;
+  onExportAudit?: () => void;
 }
 
 export function KnowledgeDebtPanel({
@@ -27,6 +28,7 @@ export function KnowledgeDebtPanel({
   onOpenHandover,
   onCreateForRequirement,
   onOpenSimulator,
+  onExportAudit,
 }: KnowledgeDebtPanelProps) {
   const [deptFilter, setDeptFilter] = useState("");
 
@@ -38,9 +40,16 @@ export function KnowledgeDebtPanel({
     <div className="stack">
       <div className="row-between">
         <h1>Knowledge Debt &amp; Readiness</h1>
-        <button type="button" onClick={onOpenSimulator}>
-          Run Graduation Simulator
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {onExportAudit && (
+            <button type="button" className="secondary" onClick={onExportAudit}>
+              Export Audit
+            </button>
+          )}
+          <button type="button" onClick={onOpenSimulator}>
+            Run Impact Simulator
+          </button>
+        </div>
       </div>
 
       {/* Unified Enterprise Metric Strip */}
@@ -150,6 +159,12 @@ export function KnowledgeDebtPanel({
                     <small>{req.department_name}</small>
                     <small>&middot;</small>
                     <small>{req.weight} pts</small>
+                    {req.review_interval_days && (
+                      <>
+                        <small>&middot;</small>
+                        <small>{req.review_interval_days}d SLA</small>
+                      </>
+                    )}
                     <span className="badge" data-status={req.status}>
                       {req.status}
                     </span>
@@ -224,7 +239,14 @@ export function KnowledgeDebtPanel({
                     </div>
                   </td>
                   <td className="cell-nowrap">{req.department_name}</td>
-                  <td className="cell-nowrap">{req.weight} pts</td>
+                  <td className="cell-nowrap">
+                    {req.weight} pts
+                    {req.review_interval_days && (
+                      <div>
+                        <small>{req.review_interval_days}d SLA</small>
+                      </div>
+                    )}
+                  </td>
                   <td className="cell-nowrap">
                     <span
                       className="badge"

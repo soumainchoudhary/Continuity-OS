@@ -1,8 +1,20 @@
 export type AppMode = "local" | "aws";
 
+export type WorkspaceDomain =
+  | "engineering"
+  | "agency"
+  | "compliance"
+  | "society";
+
+export type WorkspacePresetId =
+  | "devops-bus-factor"
+  | "msp-client-transitions"
+  | "plant-lab-compliance"
+  | "aster-society";
+
 export type HandoverStatus = "Draft" | "Shared" | "Acknowledged" | "Archived";
 export type HandoverPriority = "Low" | "Medium" | "High" | "Critical";
-export type RequirementLifecycleStatus = "Missing" | HandoverStatus;
+export type RequirementLifecycleStatus = "Missing" | HandoverStatus | "Stale";
 
 export type RiskLevel =
   | "critical"
@@ -199,6 +211,8 @@ export interface KnowledgeRequirement {
   weight: number;
   critical: boolean;
   handover_id: string | null;
+  /** Optional compliance/freshness SLA in days before verification becomes Stale. */
+  review_interval_days?: number | null;
 }
 
 export interface KnowledgeRequirementView extends KnowledgeRequirement {
@@ -206,6 +220,9 @@ export interface KnowledgeRequirementView extends KnowledgeRequirement {
   status: RequirementLifecycleStatus;
   acknowledged: boolean;
   resolved_handover_id: string | null;
+  last_acknowledged_at?: string | null;
+  expires_at?: string | null;
+  is_stale?: boolean;
 }
 
 export interface DepartmentReadiness {
@@ -262,6 +279,7 @@ export type SimulationRiskReasonCode =
   | "role_unassigned"
   | "sole_owner_untransferred"
   | "unacknowledged_transfer"
+  | "expired_verification"
   | "missing_mandatory_requirement";
 
 export interface SimulationReason {
@@ -321,13 +339,56 @@ export interface SimulationResult {
 export interface SimulatorContextResponse {
   organisation_id: string;
   organisation_name: string;
+  domain: WorkspaceDomain;
   departments: Department[];
   members: SuccessionMember[];
   processes: OperationalProcess[];
 }
 
+export interface WorkspaceMetadata {
+  organisation_id: string;
+  organisation_name: string;
+  domain: WorkspaceDomain;
+}
+
+export interface AuditReport {
+  generated_at: string;
+  organisation_id: string;
+  organisation_name: string;
+  domain: WorkspaceDomain;
+  overall_readiness: number | null;
+  knowledge_debt: number | null;
+  risk_level: RiskLevel;
+  requirements: Array<{
+    requirement_id: string;
+    title: string;
+    department_name: string;
+    weight: number;
+    critical: boolean;
+    review_interval_days: number | null;
+    status: RequirementLifecycleStatus;
+    last_acknowledged_at: string | null;
+    expires_at: string | null;
+    is_stale: boolean;
+    resolved_handover_id: string | null;
+  }>;
+  handovers: Array<{
+    handover_id: string;
+    title: string;
+    status: HandoverStatus;
+    sender_name: string;
+    recipient_names: string[];
+    requirement_ids: string[];
+    shared_at: string | null;
+    acknowledged_at: string | null;
+    acknowledged_by: string | null;
+    committed_attachments: number;
+  }>;
+}
+
 export interface AuthenticatedUser {
   userId: string;
+  organisationId?: string;
   email?: string;
   displayName?: string;
 }

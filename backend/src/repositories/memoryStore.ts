@@ -4,9 +4,15 @@ import {
   type ActivityEvent,
   type Attachment,
   type AuthenticatedUser,
+  type Department,
   type Handover,
   type HandoverStatus,
+  type KnowledgeRequirement,
+  type OperationalProcess,
   type SuccessionMember,
+  type WorkspaceDomain,
+  type WorkspaceMetadata,
+  type WorkspacePresetId,
 } from "../types/domain";
 import {
   ORGANISATION_ID,
@@ -19,15 +25,17 @@ import {
   SEED_PROCESSES,
   SEED_REQUIREMENTS,
 } from "./fixtures";
+import { buildWorkspacePreset } from "./presets";
 import type { ContinuityDataStore, SuccessionSnapshot } from "./store";
 
 export function matchProductionCognitoMember(
   members: SuccessionMember[],
-  user: AuthenticatedUser
+  user: AuthenticatedUser,
+  organisationId: string = ORGANISATION_ID
 ): SuccessionMember {
   const matched = members.find(
     (m) =>
-      m.organisation_id === ORGANISATION_ID &&
+      m.organisation_id === organisationId &&
       typeof m.cognito_sub === "string" &&
       m.cognito_sub.length > 0 &&
       m.cognito_sub === user.userId
@@ -44,11 +52,12 @@ export function matchProductionCognitoMember(
 
 export function filterHandoversForOrganisation(
   handovers: Handover[],
-  members: SuccessionMember[]
+  members: SuccessionMember[],
+  organisationId: string = ORGANISATION_ID
 ): Handover[] {
   const allowedIds = new Set<string>();
   for (const m of members) {
-    if (m.organisation_id !== ORGANISATION_ID) continue;
+    if (m.organisation_id !== organisationId) continue;
     allowedIds.add(m.member_id);
     if (typeof m.cognito_sub === "string" && m.cognito_sub.length > 0) {
       allowedIds.add(m.cognito_sub);
@@ -63,22 +72,46 @@ export function filterHandoversForOrganisation(
 }
 
 export class MemoryDataStore implements ContinuityDataStore {
-  private readonly departments = structuredClone(SEED_DEPARTMENTS);
-  private readonly members = structuredClone(SEED_MEMBERS);
-  private readonly requirements = structuredClone(SEED_REQUIREMENTS);
-  private readonly processes = structuredClone(SEED_PROCESSES);
-  private readonly handovers: Handover[];
-  private readonly attachments: Attachment[];
-  private readonly activities: ActivityEvent[];
+  private organisationId = ORGANISATION_ID;
+  private organisationName = ORGANISATION_NAME;
+  private domain: WorkspaceDomain = "society";
+  private departments = structuredClone(SEED_DEPARTMENTS);
+  private members = structuredClone(SEED_MEMBERS);
+  private requirements = structuredClone(SEED_REQUIREMENTS);
+  private processes = structuredClone(SEED_PROCESSES);
+  private handovers: Handover[];
+  private attachments: Attachment[];
+  private activities: ActivityEvent[];
   public readonly localAttachmentBytes = new Map<string, Buffer>();
 
   constructor(seed?: {
+    organisationId?: string;
+    organisationName?: string;
+    domain?: WorkspaceDomain;
+    presetId?: WorkspacePresetId;
     handovers?: Handover[];
     members?: SuccessionMember[];
     departments?: typeof SEED_DEPARTMENTS;
     requirements?: typeof SEED_REQUIREMENTS;
     processes?: typeof SEED_PROCESSES;
   }) {
+    if (seed?.presetId) {
+      const preset = buildWorkspacePreset(seed.presetId);
+      this.organisationId = preset.organisation_id;
+      this.organisationName = preset.organisation_name;
+      this.domain = preset.domain;
+      this.departments = preset.departments;
+      this.members = preset.members;
+      this.requirements = preset.requirements;
+      this.processes = preset.processes;
+      this.handovers = preset.handovers;
+      this.attachments = [];
+      this.activities = preset.activities;
+      return;
+    }
+    if (seed?.organisationId) this.organisationId = seed.organisationId;
+    if (seed?.organisationName) this.organisationName = seed.organisationName;
+    if (seed?.domain) this.domain = seed.domain;
     if (seed?.departments) this.departments = structuredClone(seed.departments);
     if (seed?.members) this.members = structuredClone(seed.members);
     if (seed?.requirements)
@@ -89,10 +122,25 @@ export class MemoryDataStore implements ContinuityDataStore {
     this.activities = structuredClone(SEED_ACTIVITIES);
   }
 
+  async getWorkspaceMeta(): Promise<WorkspaceMetadata> {
+    return {
+      organisation_id: this.organisationId,
+      organisation_name: this.organisationName,
+      domain: this.domain,
+    };
+  }
+
   async authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember> {
+    if (user.organisationId && user.organisationId !== this.organisationId) {
+      throw new HttpError(
+        403,
+        "FORBIDDEN",
+        "Token is not authorised for this service workspace."
+      );
+    }
     const bySub = this.members.find(
       (m) =>
-        m.organisation_id === ORGANISATION_ID &&
+        m.organisation_id === this.organisationId &&
         typeof m.cognito_sub === "string" &&
         m.cognito_sub.length > 0 &&
         m.cognito_sub === user.userId
@@ -101,7 +149,7 @@ export class MemoryDataStore implements ContinuityDataStore {
 
     const byMemberId = this.members.find(
       (m) =>
-        m.organisation_id === ORGANISATION_ID &&
+        m.organisation_id === this.organisationId &&
         !m.cognito_sub &&
         m.member_id === user.userId
     );
@@ -240,8 +288,9 @@ export class MemoryDataStore implements ContinuityDataStore {
     departmentId?: string
   ): Promise<SuccessionSnapshot> {
     return {
-      organisationId: ORGANISATION_ID,
-      organisationName: ORGANISATION_NAME,
+      organisationId: this.organisationId,
+      organisationName: this.organisationName,
+      domain: this.domain,
       departments: structuredClone(this.departments),
       members: structuredClone(this.members),
       requirements: structuredClone(
@@ -255,6 +304,65 @@ export class MemoryDataStore implements ContinuityDataStore {
           : this.processes
       ),
       handovers: structuredClone(this.handovers),
+    };
+  }
+
+  async upsertDepartment(dept: Department): Promise<Department> {
+    const idx = this.departments.findIndex(
+      (d) => d.department_id === dept.department_id
+    );
+    if (idx >= 0) this.departments[idx] = structuredClone(dept);
+    else this.departments.push(structuredClone(dept));
+    return structuredClone(dept);
+  }
+
+  async upsertMember(member: SuccessionMember): Promise<SuccessionMember> {
+    const clean = { ...member, organisation_id: this.organisationId };
+    const idx = this.members.findIndex((m) => m.member_id === clean.member_id);
+    if (idx >= 0) this.members[idx] = structuredClone(clean);
+    else this.members.push(structuredClone(clean));
+    return structuredClone(clean);
+  }
+
+  async upsertRequirement(
+    req: KnowledgeRequirement
+  ): Promise<KnowledgeRequirement> {
+    const idx = this.requirements.findIndex(
+      (r) => r.requirement_id === req.requirement_id
+    );
+    if (idx >= 0) this.requirements[idx] = structuredClone(req);
+    else this.requirements.push(structuredClone(req));
+    return structuredClone(req);
+  }
+
+  async upsertProcess(proc: OperationalProcess): Promise<OperationalProcess> {
+    const idx = this.processes.findIndex(
+      (p) => p.process_id === proc.process_id
+    );
+    if (idx >= 0) this.processes[idx] = structuredClone(proc);
+    else this.processes.push(structuredClone(proc));
+    return structuredClone(proc);
+  }
+
+  async switchLocalPreset(presetId: WorkspacePresetId): Promise<{
+    snapshot: SuccessionSnapshot;
+    defaultMember: SuccessionMember;
+  }> {
+    const preset = buildWorkspacePreset(presetId);
+    this.organisationId = preset.organisation_id;
+    this.organisationName = preset.organisation_name;
+    this.domain = preset.domain;
+    this.departments = preset.departments;
+    this.members = preset.members;
+    this.requirements = preset.requirements;
+    this.processes = preset.processes;
+    this.handovers.splice(0, this.handovers.length, ...preset.handovers);
+    this.attachments.splice(0, this.attachments.length);
+    this.activities.splice(0, this.activities.length, ...preset.activities);
+    this.localAttachmentBytes.clear();
+    return {
+      snapshot: await this.loadSuccessionSnapshot(),
+      defaultMember: structuredClone(this.members[0]),
     };
   }
 }

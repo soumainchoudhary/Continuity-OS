@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { apiClient } from "../api/client";
 import { signInCognitoSrp } from "../auth/cognito";
-import type { AppMode, SuccessionMember } from "../types/api";
+import type {
+  AppMode,
+  SuccessionMember,
+  WorkspacePresetId,
+  WorkspacePresetSummary,
+} from "../types/api";
 
 interface SignInPageProps {
   mode: AppMode;
@@ -25,6 +30,8 @@ function Avatar({ name }: { name: string }) {
 export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
   const isLocalDev = !import.meta.env.PROD && mode === "local";
   const [accounts, setAccounts] = useState<SuccessionMember[]>([]);
+  const [presets, setPresets] = useState<WorkspacePresetSummary[]>([]);
+  const [activeOrgId, setActiveOrgId] = useState<string>("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(isLocalDev);
@@ -36,14 +43,21 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
     async function load() {
       if (!isLocalDev) return;
       try {
-        const res = await apiClient.listLocalAccounts();
-        if (active) setAccounts(res.accounts);
+        const [accRes, presetRes] = await Promise.all([
+          apiClient.listLocalAccounts(),
+          apiClient.listLocalPresets(),
+        ]);
+        if (active) {
+          setAccounts(accRes.accounts);
+          setPresets(presetRes.presets);
+          setActiveOrgId(presetRes.active_organisation_id);
+        }
       } catch (err) {
         if (active) {
           setError(
             err instanceof Error
               ? err.message
-              : "Could not load local demo accounts."
+              : "Could not load local accounts."
           );
         }
       } finally {
@@ -55,6 +69,29 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
       active = false;
     };
   }, [isLocalDev]);
+
+  async function handleSelectWorkspace(presetId: WorkspacePresetId) {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await apiClient.switchLocalPreset(presetId);
+      if (Array.isArray(res.accounts)) {
+        setAccounts(res.accounts);
+      } else {
+        const refreshed = await apiClient.listLocalAccounts();
+        setAccounts(Array.isArray(refreshed.accounts) ? refreshed.accounts : []);
+      }
+      if (res.workspace?.organisation_id) {
+        setActiveOrgId(res.workspace.organisation_id);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not switch workspace."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleLocalLogin(memberId: string) {
     setError(null);
@@ -141,6 +178,27 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
               </div>
             ) : (
               <div className="identities">
+                {presets.length > 0 && (
+                  <select
+                    aria-label="Workspace"
+                    disabled={submitting}
+                    value={
+                      presets.find((p) => p.organisation_id === activeOrgId)
+                        ?.preset_id ?? presets[0]?.preset_id
+                    }
+                    onChange={(e) =>
+                      void handleSelectWorkspace(
+                        e.target.value as WorkspacePresetId
+                      )
+                    }
+                  >
+                    {presets.map((p) => (
+                      <option key={p.preset_id} value={p.preset_id}>
+                        {p.organisation_name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {accounts.map((acc) => (
                   <button
                     key={acc.member_id}

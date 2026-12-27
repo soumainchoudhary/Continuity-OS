@@ -13,11 +13,16 @@ import {
 } from "../domain/knowledgeDebt";
 import {
   assertValidStatusTransition,
+  validateDepartmentInput,
   validateDraftInput,
+  validateMemberInput,
+  validateProcessInput,
   validateReadyToShare,
+  validateRequirementInput,
   validateSimulationRequest,
 } from "../domain/validation";
 import type { MemoryDataStore } from "../repositories/memoryStore";
+import { buildWorkspacePreset } from "../repositories/presets";
 import type { ContinuityDataStore } from "../repositories/store";
 import { AttachmentService } from "../services/attachmentService";
 import { AuthService } from "../services/authService";
@@ -25,9 +30,11 @@ import { BedrockAiService } from "../services/bedrockService";
 import {
   HttpError,
   type AppMode,
+  type AuditReport,
   type CreateAttachmentInput,
   type Handover,
   type HandoverStatus,
+  type WorkspacePresetId,
 } from "../types/domain";
 
 export interface ApiRequest {
@@ -189,12 +196,72 @@ export async function handleApiRequest(
       return json(200, { token, user: member, mode: "local" });
     }
 
+    if (method === "GET" && normalizedPath === "/auth/local-presets") {
+      if (deps.mode !== "local") {
+        throw new HttpError(403, "FORBIDDEN", "Local presets disabled in AWS mode.");
+      }
+      const meta = await deps.store.getWorkspaceMeta();
+      const presetIds: WorkspacePresetId[] = [
+        "devops-bus-factor",
+        "msp-client-transitions",
+        "plant-lab-compliance",
+        "aster-society",
+      ];
+      return json(200, {
+        active_organisation_id: meta.organisation_id,
+        presets: presetIds.map((id) => {
+          const p = buildWorkspacePreset(id);
+          return {
+            preset_id: p.preset_id,
+            label: p.label,
+            organisation_id: p.organisation_id,
+            organisation_name: p.organisation_name,
+            domain: p.domain,
+          };
+        }),
+      });
+    }
+
+    if (method === "POST" && normalizedPath === "/auth/local-preset") {
+      if (deps.mode !== "local" || !deps.store.switchLocalPreset) {
+        throw new HttpError(403, "FORBIDDEN", "Local presets disabled in AWS mode.");
+      }
+      if (getHeader(req.headers, "authorization")) {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Sign out before switching to another service workspace."
+        );
+      }
+      const body = (req.body ?? {}) as { presetId?: WorkspacePresetId };
+      const validIds: WorkspacePresetId[] = [
+        "devops-bus-factor",
+        "msp-client-transitions",
+        "plant-lab-compliance",
+        "aster-society",
+      ];
+      if (!body.presetId || !validIds.includes(body.presetId)) {
+        throw new HttpError(400, "VALIDATION_ERROR", "Valid presetId is required.");
+      }
+      const { snapshot } = await deps.store.switchLocalPreset(body.presetId);
+      return json(200, {
+        accounts: snapshot.members,
+        workspace: {
+          organisation_id: snapshot.organisationId,
+          organisation_name: snapshot.organisationName,
+          domain: snapshot.domain,
+        },
+        mode: "local",
+      });
+    }
+
     // Authenticated routes
     const caller = await deps.auth.authenticateBearer(
       getHeader(req.headers, "authorization"),
       req.gatewayClaims
     );
     const memberProfile = await deps.store.authorizeMember(caller);
+    const workspaceMeta = await deps.store.getWorkspaceMeta();
 
     if (method === "GET" && normalizedPath === "/auth/me") {
       return json(200, {
@@ -208,6 +275,7 @@ export async function handleApiRequest(
           department_id: memberProfile.department_id,
         },
         members: await deps.store.listMembers(),
+        workspace: workspaceMeta,
         mode: deps.mode,
       });
     }
@@ -251,10 +319,138 @@ export async function handleApiRequest(
       return json(200, {
         organisation_id: snapshot.organisationId,
         organisation_name: snapshot.organisationName,
+        domain: snapshot.domain,
         departments: snapshot.departments,
         members: snapshot.members,
         processes: snapshot.processes,
       });
+    }
+
+    // Compliance & Transition Audit Export
+    if (method === "GET" && normalizedPath === "/audit-export") {
+      const snapshot = await deps.store.loadSuccessionSnapshot();
+      const report = calculateReadinessReport({
+        organisationId: snapshot.organisationId,
+        organisationName: snapshot.organisationName,
+        departments: snapshot.departments,
+        requirements: snapshot.requirements,
+        handovers: snapshot.handovers,
+      });
+      const reqViews = resolveRequirementViews({
+        departments: snapshot.departments,
+        requirements: snapshot.requirements,
+        handovers: snapshot.handovers,
+      });
+      const memberById = new Map<string, string>();
+      for (const m of snapshot.members) {
+        memberById.set(m.member_id, m.name);
+        if (m.cognito_sub) memberById.set(m.cognito_sub, m.name);
+      }
+
+      const attachmentCounts = await Promise.all(
+        snapshot.handovers.map(async (h) => ({
+          id: h.handover_id,
+          count: (await deps.store.listAttachmentsByHandover(h.handover_id)).filter(
+            (a) => a.status === "Committed"
+          ).length,
+        }))
+      );
+      const countMap = new Map(attachmentCounts.map((c) => [c.id, c.count]));
+
+      const auditReport: AuditReport = {
+        generated_at: new Date().toISOString(),
+        organisation_id: snapshot.organisationId,
+        organisation_name: snapshot.organisationName,
+        domain: snapshot.domain,
+        overall_readiness: report.overall_readiness,
+        knowledge_debt: report.knowledge_debt,
+        risk_level: report.risk_level,
+        requirements: reqViews.map((rv) => ({
+          requirement_id: rv.requirement_id,
+          title: rv.title,
+          department_name: rv.department_name,
+          weight: rv.weight,
+          critical: rv.critical,
+          review_interval_days: rv.review_interval_days ?? null,
+          status: rv.status,
+          last_acknowledged_at: rv.last_acknowledged_at ?? null,
+          expires_at: rv.expires_at ?? null,
+          is_stale: Boolean(rv.is_stale),
+          resolved_handover_id: rv.resolved_handover_id,
+        })),
+        handovers: snapshot.handovers.map((h) => ({
+          handover_id: h.handover_id,
+          title: h.title,
+          status: h.status,
+          sender_name: memberById.get(h.sender_user_id) ?? h.sender_user_id,
+          recipient_names: h.recipient_user_ids.map(
+            (id) => memberById.get(id) ?? id
+          ),
+          requirement_ids: h.requirement_ids ?? [],
+          shared_at: h.shared_at,
+          acknowledged_at: h.acknowledged_at,
+          acknowledged_by: h.acknowledged_by
+            ? memberById.get(h.acknowledged_by) ?? h.acknowledged_by
+            : null,
+          committed_attachments: countMap.get(h.handover_id) ?? 0,
+        })),
+      };
+      return json(200, auditReport);
+    }
+
+    // Admin Workspace Configuration (Coordinators only)
+    const adminMatch = normalizedPath.match(
+      /^\/admin\/(departments|members|requirements|processes)$/
+    );
+    if (adminMatch && method === "POST") {
+      if (memberProfile.designation !== "coordinator") {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only workspace coordinators can modify organisation configuration."
+        );
+      }
+      const entity = adminMatch[1];
+      if (entity === "departments") {
+        const dept = validateDepartmentInput(req.body);
+        return json(200, await deps.store.upsertDepartment(dept));
+      }
+      if (entity === "members") {
+        const member = validateMemberInput(
+          req.body,
+          workspaceMeta.organisation_id
+        );
+        const snap = await deps.store.loadSuccessionSnapshot();
+        if (!snap.departments.some((d) => d.department_id === member.department_id)) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Unknown department_id.");
+        }
+        return json(200, await deps.store.upsertMember(member));
+      }
+      if (entity === "requirements") {
+        const reqItem = validateRequirementInput(req.body);
+        const snap = await deps.store.loadSuccessionSnapshot();
+        if (!snap.departments.some((d) => d.department_id === reqItem.department_id)) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Unknown department_id.");
+        }
+        return json(200, await deps.store.upsertRequirement(reqItem));
+      }
+      if (entity === "processes") {
+        const proc = validateProcessInput(req.body);
+        const snap = await deps.store.loadSuccessionSnapshot();
+        if (!snap.departments.some((d) => d.department_id === proc.department_id)) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Unknown department_id.");
+        }
+        if (!snap.members.some((m) => m.member_id === proc.responsible_member_id)) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Unknown responsible_member_id.");
+        }
+        if (
+          proc.assigned_successor_id &&
+          !snap.members.some((m) => m.member_id === proc.assigned_successor_id)
+        ) {
+          throw new HttpError(400, "VALIDATION_ERROR", "Unknown assigned_successor_id.");
+        }
+        return json(200, await deps.store.upsertProcess(proc));
+      }
     }
 
     if (method === "POST" && normalizedPath === "/simulator/run") {
@@ -516,7 +712,11 @@ export async function handleApiRequest(
         assertCanEditHandover(caller.userId, existing);
         return json(
           200,
-          await deps.ai.conductExitInterview(existing, req.body ?? {})
+          await deps.ai.conductExitInterview(
+            existing,
+            req.body ?? {},
+            workspaceMeta.domain
+          )
         );
       }
 

@@ -8,11 +8,15 @@ import type {
   KnowledgeRequirement,
   OperationalProcess,
   SuccessionMember,
+  WorkspaceDomain,
+  WorkspaceMetadata,
+  WorkspacePresetId,
 } from "../types/domain";
 
 export interface SuccessionSnapshot {
   organisationId: string;
   organisationName: string;
+  domain: WorkspaceDomain;
   departments: Department[];
   members: SuccessionMember[];
   requirements: KnowledgeRequirement[];
@@ -22,6 +26,7 @@ export interface SuccessionSnapshot {
 
 export interface ContinuityDataStore {
   authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember>;
+  getWorkspaceMeta(): Promise<WorkspaceMetadata>;
   listMembers(): Promise<SuccessionMember[]>;
   getHandoverById(handoverId: string): Promise<Handover | null>;
   listHandoversBySender(
@@ -49,4 +54,11 @@ export interface ContinuityDataStore {
   ): Promise<ActivityEvent>;
   listActivityByHandover(handoverId: string): Promise<ActivityEvent[]>;
   loadSuccessionSnapshot(departmentId?: string): Promise<SuccessionSnapshot>;
+  upsertDepartment(department: Department): Promise<Department>;
+  upsertMember(member: SuccessionMember): Promise<SuccessionMember>;
+  upsertRequirement(req: KnowledgeRequirement): Promise<KnowledgeRequirement>;
+  upsertProcess(proc: OperationalProcess): Promise<OperationalProcess>;
+  switchLocalPreset?(
+    presetId: WorkspacePresetId
+  ): Promise<{ snapshot: SuccessionSnapshot; defaultMember: SuccessionMember }>;
 }

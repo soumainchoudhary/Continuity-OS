@@ -7,15 +7,21 @@ import type {
   AiSummaryOutput,
   AppMode,
   Attachment,
+  AuditReport,
   CreateOrUpdateHandoverInput,
+  Department,
   Handover,
   HandoverDetailResponse,
   KnowledgeRequirementView,
+  OperationalProcess,
   ReadinessReport,
   SimulationRequest,
   SimulationResult,
   SimulatorContextResponse,
   SuccessionMember,
+  WorkspaceMetadata,
+  WorkspacePresetId,
+  WorkspacePresetSummary,
 } from "../types/api";
 
 export class ApiRequestError extends Error {
@@ -137,12 +143,99 @@ export const apiClient = {
     return res;
   },
 
+  listLocalPresets() {
+    if (import.meta.env.PROD || activeMode === "aws") {
+      return Promise.reject(
+        new ApiRequestError(403, "FORBIDDEN", "Local presets are disabled in AWS production builds.")
+      );
+    }
+    return apiRequest<{
+      active_organisation_id: string;
+      presets: WorkspacePresetSummary[];
+    }>("/auth/local-presets", {}, false);
+  },
+
+  async switchLocalPreset(presetId: WorkspacePresetId) {
+    if (import.meta.env.PROD || activeMode === "aws") {
+      throw new ApiRequestError(403, "FORBIDDEN", "Local presets are disabled in AWS production builds.");
+    }
+    setLocalToken(null);
+    return apiRequest<{
+      accounts: SuccessionMember[];
+      workspace: WorkspaceMetadata;
+      mode: "local";
+    }>(
+      "/auth/local-preset",
+      {
+        method: "POST",
+        body: JSON.stringify({ presetId }),
+      },
+      false
+    );
+  },
+
   me() {
     return apiRequest<{
       user: SuccessionMember & { userId: string };
       members: SuccessionMember[];
+      workspace: WorkspaceMetadata;
       mode: AppMode;
     }>("/auth/me");
+  },
+
+  getAuditExport() {
+    return apiRequest<AuditReport>("/audit-export");
+  },
+
+  upsertDepartment(payload: { department_id?: string; name: string; description: string }) {
+    return apiRequest<Department>("/admin/departments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  upsertMember(payload: {
+    member_id?: string;
+    name: string;
+    email: string;
+    role_title: string;
+    designation: "outgoing" | "incoming" | "coordinator";
+    department_id: string;
+  }) {
+    return apiRequest<SuccessionMember>("/admin/members", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  upsertRequirement(payload: {
+    requirement_id?: string;
+    department_id: string;
+    title: string;
+    description: string;
+    weight: number;
+    critical: boolean;
+    review_interval_days?: number | null;
+  }) {
+    return apiRequest<KnowledgeRequirementView>("/admin/requirements", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  upsertProcess(payload: {
+    process_id?: string;
+    name: string;
+    description: string;
+    department_id: string;
+    responsible_member_id: string;
+    assigned_successor_id: string | null;
+    required_requirement_ids: string[];
+  }) {
+    return apiRequest<OperationalProcess>("/admin/processes", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 
   getReadiness(departmentId?: string) {

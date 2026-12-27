@@ -60,7 +60,7 @@ export function GraduationSimulatorPanel({
 
   return (
     <div className="stack">
-      <h1>Graduation Impact Simulator</h1>
+      <h1>Continuity &amp; Impact Simulator</h1>
 
       {error && <div className="alert-error">{error}</div>}
 

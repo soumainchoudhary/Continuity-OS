@@ -10,7 +10,12 @@ import { HandoverFormPage } from "./pages/HandoverFormPage";
 import { KnowledgeVaultPage } from "./pages/KnowledgeVaultPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SimulatorPage } from "./pages/SimulatorPage";
-import type { AppMode, SuccessionMember } from "./types/api";
+import { WorkspaceSetupPage } from "./pages/WorkspaceSetupPage";
+import type {
+  AppMode,
+  SuccessionMember,
+  WorkspaceMetadata,
+} from "./types/api";
 
 export function App() {
   const [mode, setMode] = useState<AppMode>(appConfig.mode);
@@ -19,6 +24,11 @@ export function App() {
     null
   );
   const [members, setMembers] = useState<SuccessionMember[]>([]);
+  const [workspace, setWorkspace] = useState<WorkspaceMetadata>({
+    organisation_id: "aster-robotics-society",
+    organisation_name: "Aster Robotics Society",
+    domain: "society",
+  });
   const [booting, setBooting] = useState(true);
 
   const loadSession = useCallback(async () => {
@@ -44,6 +54,7 @@ export function App() {
       const me = await apiClient.me();
       setUser(me.user);
       setMembers(me.members);
+      if (me.workspace) setWorkspace(me.workspace);
       setMode(me.mode);
       setActiveApiMode(me.mode);
     } catch {
@@ -78,7 +89,7 @@ export function App() {
   if (booting) {
     return (
       <div className="signin-wrap">
-        <p>Initialising ContinuityOS...</p>
+        <p>Loading...</p>
       </div>
     );
   }
@@ -92,6 +103,7 @@ export function App() {
       <AppShell
         user={user}
         members={members}
+        workspace={workspace}
         mode={mode}
         bedrockEnabled={bedrockEnabled}
         onSwitchLocalUser={
@@ -102,15 +114,16 @@ export function App() {
         onSignOut={() => void handleSignOut()}
       >
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<DashboardPage key={workspace.organisation_id} />} />
           <Route
             path="/vault"
-            element={<KnowledgeVaultPage members={members} />}
+            element={<KnowledgeVaultPage key={workspace.organisation_id} members={members} />}
           />
           <Route
             path="/handovers/new"
             element={
               <HandoverFormPage
+                key={`${workspace.organisation_id}-new`}
                 currentUserId={user.userId}
                 members={members}
               />
@@ -134,7 +147,20 @@ export function App() {
               />
             }
           />
-          <Route path="/simulator" element={<SimulatorPage />} />
+          <Route
+            path="/simulator"
+            element={<SimulatorPage key={workspace.organisation_id} />}
+          />
+          <Route
+            path="/setup"
+            element={
+              <WorkspaceSetupPage
+                currentUser={user}
+                workspace={workspace}
+                onWorkspaceMutated={loadSession}
+              />
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>

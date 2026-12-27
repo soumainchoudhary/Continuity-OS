@@ -27,9 +27,10 @@ function roundTwo(value: number): number {
 const STATUS_PRIORITY: Record<RequirementLifecycleStatus, number> = {
   Missing: 0,
   Draft: 1,
-  Shared: 2,
-  Archived: 3,
-  Acknowledged: 4,
+  Stale: 2,
+  Shared: 3,
+  Archived: 4,
+  Acknowledged: 5,
 };
 
 export function isHandoverAcknowledged(handover: Handover): boolean {
@@ -40,12 +41,17 @@ export function isHandoverAcknowledged(handover: Handover): boolean {
   return false;
 }
 
+const MS_PER_DAY = 86_400_000;
+
 export function resolveRequirementViews(params: {
   departments: Department[];
   requirements: KnowledgeRequirement[];
   handovers: Handover[];
+  asOf?: string;
 }): KnowledgeRequirementView[] {
-  const { departments, requirements, handovers } = params;
+  const { departments, requirements, handovers, asOf } = params;
+  const parsedAsOf = asOf ? Date.parse(asOf) : Date.now();
+  const asOfMs = Number.isFinite(parsedAsOf) ? parsedAsOf : Date.now();
   const deptMap = new Map(departments.map((d) => [d.department_id, d.name]));
   const handoverById = new Map(handovers.map((h) => [h.handover_id, h]));
 
@@ -73,16 +79,48 @@ export function resolveRequirementViews(params: {
     let bestStatus: RequirementLifecycleStatus = "Missing";
     let acknowledged = false;
     let resolvedHandoverId: string | null = req.handover_id;
+    let lastAcknowledgedAt: string | null = null;
+    let expiresAt: string | null = null;
+    let isStale = false;
+
+    const reviewDays =
+      typeof req.review_interval_days === "number" &&
+      Number.isFinite(req.review_interval_days) &&
+      req.review_interval_days > 0
+        ? req.review_interval_days
+        : null;
 
     for (const candidate of candidates) {
       const ack = isHandoverAcknowledged(candidate);
-      const effectiveStatus: RequirementLifecycleStatus = ack
+      let effectiveStatus: RequirementLifecycleStatus = ack
         ? "Acknowledged"
         : candidate.status;
-      if (ack) acknowledged = true;
+      let candidateLastAck: string | null = null;
+      let candidateExpiresAt: string | null = null;
+      let candidateStale = false;
+
+      if (ack) {
+        candidateLastAck = candidate.acknowledged_at ?? candidate.updated_at;
+        if (reviewDays !== null) {
+          const ackMs = Date.parse(candidateLastAck);
+          if (Number.isFinite(ackMs)) {
+            const expMs = ackMs + reviewDays * MS_PER_DAY;
+            candidateExpiresAt = new Date(expMs).toISOString();
+            if (expMs <= asOfMs) {
+              candidateStale = true;
+              effectiveStatus = "Stale";
+            }
+          }
+        }
+      }
+
       if (STATUS_PRIORITY[effectiveStatus] >= STATUS_PRIORITY[bestStatus]) {
         bestStatus = effectiveStatus;
         resolvedHandoverId = candidate.handover_id;
+        acknowledged = ack && !candidateStale;
+        lastAcknowledgedAt = candidateLastAck;
+        expiresAt = candidateExpiresAt;
+        isStale = candidateStale;
       }
     }
 
@@ -92,6 +130,9 @@ export function resolveRequirementViews(params: {
       status: bestStatus,
       acknowledged,
       resolved_handover_id: resolvedHandoverId,
+      last_acknowledged_at: lastAcknowledgedAt,
+      expires_at: expiresAt,
+      is_stale: isStale,
     });
   }
 
@@ -111,6 +152,7 @@ export function calculateReadinessReport(input: {
     departments: input.departments,
     requirements: input.requirements,
     handovers: input.handovers,
+    asOf: calculatedAt,
   });
 
   const departmentSummaries: DepartmentReadiness[] = input.departments.map(
@@ -187,13 +229,16 @@ export function calculateReadinessReport(input: {
   const recommendedNextActions: RecommendedAction[] =
     missingCriticalRequirements.map((req) => ({
       action_id: `action-${req.requirement_id}`,
-      priority: req.status === "Missing" ? "critical" : "high",
+      priority:
+        req.status === "Missing" || req.status === "Stale" ? "critical" : "high",
       title:
         req.status === "Missing"
           ? `Document missing critical requirement: ${req.title}`
-          : req.status === "Shared"
-            ? `Acknowledge transferred requirement: ${req.title}`
-            : `Share draft for critical requirement: ${req.title}`,
+          : req.status === "Stale"
+            ? `Re-verify expired requirement: ${req.title}`
+            : req.status === "Shared"
+              ? `Acknowledge transferred requirement: ${req.title}`
+              : `Share draft for critical requirement: ${req.title}`,
       description: `${req.department_name} (${req.weight} weight pts) is currently "${req.status}".`,
       department_id: req.department_id,
       requirement_id: req.requirement_id,

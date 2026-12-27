@@ -61,6 +61,19 @@ export function DashboardPage() {
     );
   }
 
+  async function handleExportAudit() {
+    const audit = await apiClient.getAuditExport();
+    const blob = new Blob([JSON.stringify(audit, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${audit.organisation_id}-audit-${audit.generated_at.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <KnowledgeDebtPanel
       report={report}
@@ -72,6 +85,7 @@ export function DashboardPage() {
         )
       }
       onOpenSimulator={() => navigate("/simulator")}
+      onExportAudit={() => void handleExportAudit()}
     />
   );
 }

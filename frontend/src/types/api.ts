@@ -1,8 +1,34 @@
 export type AppMode = "local" | "aws";
 
+export type WorkspaceDomain =
+  | "engineering"
+  | "agency"
+  | "compliance"
+  | "society";
+
+export type WorkspacePresetId =
+  | "devops-bus-factor"
+  | "msp-client-transitions"
+  | "plant-lab-compliance"
+  | "aster-society";
+
+export interface WorkspaceMetadata {
+  organisation_id: string;
+  organisation_name: string;
+  domain: WorkspaceDomain;
+}
+
+export interface WorkspacePresetSummary {
+  preset_id: WorkspacePresetId;
+  label: string;
+  organisation_id: string;
+  organisation_name: string;
+  domain: WorkspaceDomain;
+}
+
 export type HandoverStatus = "Draft" | "Shared" | "Acknowledged" | "Archived";
 export type HandoverPriority = "Low" | "Medium" | "High" | "Critical";
-export type RequirementLifecycleStatus = "Missing" | HandoverStatus;
+export type RequirementLifecycleStatus = "Missing" | HandoverStatus | "Stale";
 export type RiskLevel =
   | "critical"
   | "high"
@@ -175,9 +201,13 @@ export interface KnowledgeRequirementView {
   weight: number;
   critical: boolean;
   handover_id: string | null;
+  review_interval_days?: number | null;
   status: RequirementLifecycleStatus;
   acknowledged: boolean;
   resolved_handover_id: string | null;
+  last_acknowledged_at?: string | null;
+  expires_at?: string | null;
+  is_stale?: boolean;
 }
 
 export interface DepartmentReadiness {
@@ -233,9 +263,45 @@ export interface OperationalProcess {
 export interface SimulatorContextResponse {
   organisation_id: string;
   organisation_name: string;
+  domain: WorkspaceDomain;
   departments: Department[];
   members: SuccessionMember[];
   processes: OperationalProcess[];
+}
+
+export interface AuditReport {
+  generated_at: string;
+  organisation_id: string;
+  organisation_name: string;
+  domain: WorkspaceDomain;
+  overall_readiness: number | null;
+  knowledge_debt: number | null;
+  risk_level: RiskLevel;
+  requirements: Array<{
+    requirement_id: string;
+    title: string;
+    department_name: string;
+    weight: number;
+    critical: boolean;
+    review_interval_days: number | null;
+    status: RequirementLifecycleStatus;
+    last_acknowledged_at: string | null;
+    expires_at: string | null;
+    is_stale: boolean;
+    resolved_handover_id: string | null;
+  }>;
+  handovers: Array<{
+    handover_id: string;
+    title: string;
+    status: HandoverStatus;
+    sender_name: string;
+    recipient_names: string[];
+    requirement_ids: string[];
+    shared_at: string | null;
+    acknowledged_at: string | null;
+    acknowledged_by: string | null;
+    committed_attachments: number;
+  }>;
 }
 
 export interface SimulationRequest {

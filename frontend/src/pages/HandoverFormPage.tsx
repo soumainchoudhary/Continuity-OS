@@ -5,16 +5,11 @@ import { appConfig } from "../auth/config";
 import { ExitInterviewPanel } from "../features/exit-interview/ExitInterviewPanel";
 import { detectSensitiveContent } from "../security/guards";
 import type {
+  Department,
   Handover,
   KnowledgeRequirementView,
   SuccessionMember,
 } from "../types/api";
-
-const CATEGORY_BY_DEPT: Record<string, string> = {
-  sponsorship: "Sponsorship",
-  "technical-operations": "Technical Operations",
-  "event-management": "Event Management",
-};
 
 export function HandoverFormPage({
   currentUserId,
@@ -31,14 +26,13 @@ export function HandoverFormPage({
   const initialReqId = searchParams.get("requirementId");
 
   const [savedHandover, setSavedHandover] = useState<Handover | null>(null);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [requirements, setRequirements] = useState<KnowledgeRequirementView[]>(
     []
   );
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState(
-    CATEGORY_BY_DEPT[initialDept] ?? "Sponsorship"
-  );
+  const [category, setCategory] = useState("");
   const [recipientId, setRecipientId] = useState("");
   const [selectedReqIds, setSelectedReqIds] = useState<string[]>(
     initialReqId ? [initialReqId] : []
@@ -57,8 +51,22 @@ export function HandoverFormPage({
     let active = true;
     async function load() {
       try {
-        const reqs = await apiClient.getRequirements();
-        if (active) setRequirements(reqs);
+        const [reqs, ctx] = await Promise.all([
+          apiClient.getRequirements(),
+          apiClient.getSimulatorContext(),
+        ]);
+        if (active) {
+          setRequirements(reqs);
+          setDepartments(ctx.departments);
+          const matchedDept = ctx.departments.find(
+            (d) => d.department_id === initialDept
+          );
+          if (!handoverId) {
+            setCategory(
+              matchedDept?.name ?? ctx.departments[0]?.name ?? "General"
+            );
+          }
+        }
         if (handoverId) {
           const detail = await apiClient.getHandoverDetail(handoverId);
           if (active) {
@@ -66,7 +74,7 @@ export function HandoverFormPage({
             setSavedHandover(h);
             setTitle(h.title);
             setDescription(h.description);
-            setCategory(h.category ?? "Sponsorship");
+            setCategory(h.category ?? ctx.departments[0]?.name ?? "General");
             setRecipientId(h.recipient_user_ids[0] ?? "");
             setSelectedReqIds(h.requirement_ids ?? []);
             setContext(h.context);
@@ -341,9 +349,17 @@ export function HandoverFormPage({
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              <option value="Sponsorship">Sponsorship</option>
-              <option value="Technical Operations">Technical Operations</option>
-              <option value="Event Management">Event Management</option>
+              {departments.length > 0 ? (
+                departments.map((d) => (
+                  <option key={d.department_id} value={d.name}>
+                    {d.name}
+                  </option>
+                ))
+              ) : (
+                <option value={category || "General"}>
+                  {category || "General"}
+                </option>
+              )}
             </select>
           </label>
 
