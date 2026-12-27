@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import type {
-  AppMode,
   SuccessionMember,
   WorkspaceDomain,
   WorkspaceMetadata,
@@ -16,11 +15,8 @@ const DOMAIN_SUBLABEL: Record<WorkspaceDomain, string> = {
 
 interface AppShellProps {
   user: SuccessionMember & { userId: string };
-  members: SuccessionMember[];
   workspace: WorkspaceMetadata;
-  mode: AppMode;
   bedrockEnabled: boolean;
-  onSwitchLocalUser?: (memberId: string) => void;
   onSignOut: () => void;
   children: ReactNode;
 }
@@ -41,11 +37,8 @@ function Avatar({ name }: { name: string }) {
 
 export function AppShell({
   user,
-  members,
   workspace,
-  mode,
   bedrockEnabled: _bedrockEnabled,
-  onSwitchLocalUser,
   onSignOut,
   children,
 }: AppShellProps) {
@@ -157,39 +150,13 @@ export function AppShell({
             <span className="topbar-sub">{DOMAIN_SUBLABEL[workspace.domain]}</span>
           </div>
 
-          {!import.meta.env.PROD && mode === "local" && onSwitchLocalUser ? (
-            <label className="profile-menu">
-              <Avatar name={user.name} />
-              <span>
-                <strong>{user.name}</strong>
-                <small>{user.role_title}</small>
-              </span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-              <select
-                aria-label="Switch member in current workspace"
-                value={user.member_id}
-                onChange={(e) => onSwitchLocalUser(e.target.value)}
-              >
-                {members
-                  .filter((m) => m.organisation_id === workspace.organisation_id)
-                  .map((m) => (
-                    <option key={m.member_id} value={m.member_id}>
-                      {m.name} ({m.designation})
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : (
-            <div className="profile-menu">
-              <Avatar name={user.name} />
-              <span>
-                <strong>{user.name}</strong>
-                <small>{user.role_title}</small>
-              </span>
-            </div>
-          )}
+          <div className="profile-menu">
+            <Avatar name={user.name} />
+            <span>
+              <strong>{user.name}</strong>
+              <small>{user.role_title}</small>
+            </span>
+          </div>
         </header>
 
         <main className="main-content">{children}</main>

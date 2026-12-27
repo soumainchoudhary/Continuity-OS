@@ -253,7 +253,6 @@ textarea { min-height: 96px; resize: vertical; }
 .topbar-sub { font-weight: 400; color: var(--muted); }
 
 .profile-menu {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -261,12 +260,9 @@ textarea { min-height: 96px; resize: vertical; }
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
-  transition: background-color 120ms ease, border-color 120ms ease;
 }
-.profile-menu:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 .profile-menu strong { font-size: 0.83rem; font-weight: 600; color: var(--ink); display: block; line-height: 1.2; }
 .profile-menu small { display: block; font-size: 0.72rem; color: var(--muted); line-height: 1.2; }
-.profile-menu select { position: absolute; inset: 0; opacity: 0; height: 100%; }
 
 .main-content {
   flex: 1;

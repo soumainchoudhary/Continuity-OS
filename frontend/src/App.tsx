@@ -76,11 +76,6 @@ export function App() {
     void loadSession();
   }, [loadSession]);
 
-  async function handleSwitchLocalUser(memberId: string) {
-    await apiClient.localLogin(memberId);
-    await loadSession();
-  }
-
   async function handleSignOut() {
     await signOutSession(mode);
     setUser(null);
@@ -102,15 +97,8 @@ export function App() {
     <BrowserRouter>
       <AppShell
         user={user}
-        members={members}
         workspace={workspace}
-        mode={mode}
         bedrockEnabled={bedrockEnabled}
-        onSwitchLocalUser={
-          !import.meta.env.PROD && mode === "local"
-            ? (id) => void handleSwitchLocalUser(id)
-            : undefined
-        }
         onSignOut={() => void handleSignOut()}
       >
         <Routes>

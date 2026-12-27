@@ -193,7 +193,19 @@ test("Cross-tenant isolation: token from one workspace cannot read or switch int
 
   const asterLinaToken = await loginAs(deps, "aster-lina");
 
-  // Authenticated session must not switch workspace presets directly
+  // Authenticated session must not switch users or workspace presets directly
+  const userSwitchAttempt = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/auth/local-login",
+      query: {},
+      headers: { authorization: `Bearer ${asterLinaToken}` },
+      body: { memberId: "aster-kai" },
+    },
+    deps
+  );
+  assert.equal(userSwitchAttempt.statusCode, 403);
+
   const switchAttempt = await handleApiRequest(
     {
       method: "POST",

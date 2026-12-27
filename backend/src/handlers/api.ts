@@ -186,6 +186,13 @@ export async function handleApiRequest(
       if (deps.mode !== "local") {
         throw new HttpError(403, "FORBIDDEN", "Local login disabled in AWS mode.");
       }
+      if (getHeader(req.headers, "authorization")) {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Sign out before signing in as another member."
+        );
+      }
       const body = (req.body ?? {}) as { memberId?: string };
       const members = await deps.store.listMembers();
       const member = members.find((m) => m.member_id === body.memberId);
