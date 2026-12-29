@@ -146,14 +146,10 @@ export function runGraduationSimulation(input: {
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });
-      } else if (req.status === "Draft" || req.status === "Archived") {
+      } else if (ownerDeparting && (req.status === "Draft" || req.status === "Archived")) {
         reasons.push({
-          code: ownerDeparting
-            ? "sole_owner_untransferred"
-            : "missing_mandatory_requirement",
-          explanation: ownerDeparting
-            ? `"${req.title}" is only "${req.status}" and has not been transferred to a successor before ${owner?.name ?? proc.responsible_member_id} leaves.`
-            : `"${req.title}" is currently "${req.status}" and has not been transferred.`,
+          code: "sole_owner_untransferred",
+          explanation: `"${req.title}" is only "${req.status}" and has not been transferred to a successor before ${owner?.name ?? proc.responsible_member_id} leaves.`,
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });
@@ -172,6 +168,7 @@ export function runGraduationSimulation(input: {
           handover_id: req.resolved_handover_id,
         });
       } else if (req.status === "Stale") {
+        hasPreDepartureMissingMandatory = true;
         reasons.push({
           code: "expired_verification",
           explanation: `Verification for "${req.title}" expired (${req.expires_at?.slice(0, 10) ?? "past SLA"}) and requires re-acknowledgement.`,
@@ -192,7 +189,7 @@ export function runGraduationSimulation(input: {
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });
-      } else if (req.status === "Shared") {
+      } else if (ownerDeparting && req.status === "Shared") {
         unacknowledgedTransferMap.set(req.requirement_id, {
           requirement_id: req.requirement_id,
           title: req.title,
@@ -200,7 +197,7 @@ export function runGraduationSimulation(input: {
         });
         reasons.push({
           code: "unacknowledged_transfer",
-          explanation: `"${req.title}" has been shared but not yet acknowledged by the successor.`,
+          explanation: `"${req.title}" has been shared but not yet acknowledged before ${owner?.name ?? proc.responsible_member_id} departs.`,
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });
@@ -221,7 +218,7 @@ export function runGraduationSimulation(input: {
       }
     }
 
-    if (!hasPreDepartureMissingMandatory && (!ownerDeparting || proc.assigned_successor_id)) {
+    if (!hasPreDepartureMissingMandatory) {
       currentlyHealthy += 1;
     }
 

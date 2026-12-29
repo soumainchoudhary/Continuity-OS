@@ -1,3 +1,4 @@
+import { detectBlockedSecrets } from "./aiValidation";
 import {
   HttpError,
   type CreateAttachmentInput,
@@ -170,6 +171,23 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
   if (raw.expectedUpdatedAt !== undefined) {
     cleaned.expectedUpdatedAt = raw.expectedUpdatedAt as string;
   }
+
+  const secretHits = detectBlockedSecrets([
+    cleaned.title,
+    cleaned.description,
+    cleaned.context,
+    ...(cleaned.completed_work ?? []),
+    ...(cleaned.blockers ?? []),
+    ...(cleaned.decisions ?? []),
+    ...(cleaned.pending_tasks ?? []).flatMap((t) => [t.title, t.description]),
+  ]);
+  if (secretHits.length > 0) {
+    throw new HttpError(
+      400,
+      "SECRET_DETECTED",
+      `Blocked sensitive credential content (${secretHits.join(", ")}). Remove secrets before saving handovers.`
+    );
+  }
   return cleaned;
 }
 
@@ -246,7 +264,7 @@ export function validateAttachmentRequest(input: CreateAttachmentInput): void {
 
 const VALID_TRANSITIONS: Record<HandoverStatus, HandoverStatus[]> = {
   Draft: ["Shared", "Archived"],
-  Shared: ["Acknowledged", "Archived"],
+  Shared: ["Draft", "Acknowledged", "Archived"],
   Acknowledged: ["Archived"],
   Archived: [],
 };
@@ -424,6 +442,7 @@ export function validateRequirementInput(payload: unknown) {
         ? raw.handover_id.trim()
         : null,
     review_interval_days: reviewDays,
+    requires_coordinator_approval: Boolean(raw.requires_coordinator_approval),
   };
 }
 

@@ -131,6 +131,7 @@ export function App() {
             element={
               <HandoverDetailPage
                 currentUserId={user.userId}
+                currentUserDesignation={user.designation}
                 members={members}
               />
             }

@@ -18,9 +18,26 @@ Parameters:
       - http://127.0.0.1:5173
   BedrockModelId:
     Type: String
-    Description: Approved Bedrock model ID (leave empty to disable Bedrock invocation permissions)
+    Description: Approved Bedrock model ID or cross-region inference profile ID (leave empty to disable)
     Default: ''
-    AllowedPattern: '^$|^anthropic\.claude-[A-Za-z0-9.-]+:[0-9]+$'
+    AllowedPattern: '^$|^(?:(?:us|eu|ap|global)\.)?anthropic\.claude-[A-Za-z0-9.:-]+$'
+  DefaultOrganisationId:
+    Type: String
+    Description: Workspace organisation ID stored in SuccessionTable
+    Default: aster-robotics-society
+  DefaultOrganisationName:
+    Type: String
+    Description: Display name of the organisation workspace
+    Default: Aster Robotics Society
+  DefaultWorkspaceDomain:
+    Type: String
+    Description: Vertical domain profile (engineering, agency, compliance, society)
+    Default: society
+    AllowedValues:
+      - engineering
+      - agency
+      - compliance
+      - society
 
 Conditions:
   IncludeDevelopmentOrigin: !Not [!Equals [!Ref DevelopmentOrigin, '']]
@@ -46,6 +63,9 @@ Globals:
         COGNITO_USER_POOL_ID: !Ref UserPool
         COGNITO_CLIENT_ID: !Ref UserPoolClient
         BEDROCK_MODEL_ID: !Ref BedrockModelId
+        DEFAULT_ORGANISATION_ID: !Ref DefaultOrganisationId
+        DEFAULT_ORGANISATION_NAME: !Ref DefaultOrganisationName
+        DEFAULT_WORKSPACE_DOMAIN: !Ref DefaultWorkspaceDomain
 
 Resources:
   FunctionLogs:
@@ -288,7 +308,9 @@ Resources:
                 Action:
                   - bedrock:InvokeModel
                   - bedrock:Converse
-                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+                Resource:
+                  - !Sub 'arn:aws:bedrock:*::foundation-model/${BedrockModelId}'
+                  - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
               - !Ref 'AWS::NoValue'
       Events:
         HealthCheck:

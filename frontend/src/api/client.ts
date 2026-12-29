@@ -323,6 +323,20 @@ export const apiClient = {
     );
   },
 
+  requestChangesHandover(handoverId: string, comment?: string) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/request-changes`,
+      { method: "POST", body: JSON.stringify({ comment }) }
+    );
+  },
+
+  approveHandover(handoverId: string) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/approve`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+
   archiveHandover(handoverId: string) {
     return apiRequest<Handover>(
       `/handovers/${encodeURIComponent(handoverId)}/archive`,

@@ -21,6 +21,7 @@ import {
   type SuccessionMember,
   type WorkspaceDomain,
   type WorkspaceMetadata,
+  type WorkspacePresetId,
 } from "../types/domain";
 import {
   ORGANISATION_ID,
@@ -31,6 +32,7 @@ import {
   SEED_PROCESSES,
   SEED_REQUIREMENTS,
 } from "./fixtures";
+import { buildWorkspacePreset } from "./presets";
 import {
   filterHandoversForOrganisation,
   matchProductionCognitoMember,
@@ -445,17 +447,19 @@ export class DynamoDataStore implements ContinuityDataStore {
 
 export function buildSeedDynamoItems(
   orgId: string = ORGANISATION_ID,
-  cognitoSubs: Record<string, string | undefined> = {}
+  cognitoSubs: Record<string, string | undefined> = {},
+  presetId: WorkspacePresetId = "aster-society"
 ) {
+  const preset = buildWorkspacePreset(presetId);
   const pk = `ORG#${orgId}`;
   return [
-    ...SEED_DEPARTMENTS.map((d) => ({
+    ...preset.departments.map((d) => ({
       PK: pk,
       SK: `DEPT#${d.department_id}`,
       entity_type: "department",
       ...d,
     })),
-    ...SEED_MEMBERS.map((m) => ({
+    ...preset.members.map((m) => ({
       PK: pk,
       SK: `MEMBER#${m.member_id}`,
       entity_type: "member",
@@ -463,13 +467,13 @@ export function buildSeedDynamoItems(
       organisation_id: orgId,
       cognito_sub: cognitoSubs[m.member_id] ?? m.cognito_sub ?? null,
     })),
-    ...SEED_REQUIREMENTS.map((r) => ({
+    ...preset.requirements.map((r) => ({
       PK: pk,
       SK: `REQ#${r.requirement_id}`,
       entity_type: "requirement",
       ...r,
     })),
-    ...SEED_PROCESSES.map((p) => ({
+    ...preset.processes.map((p) => ({
       PK: pk,
       SK: `PROC#${p.process_id}`,
       entity_type: "process",
@@ -482,6 +486,8 @@ export async function seedSuccessionData(options: {
   region: string;
   successionTable: string;
   handoversTable: string;
+  presetId?: WorkspacePresetId;
+  organisationId?: string;
   cognitoSubs?: Record<string, string | undefined>;
   includeSampleHandovers?: boolean;
 }) {
@@ -490,9 +496,12 @@ export async function seedSuccessionData(options: {
     throw new Error("region, successionTable, and handoversTable are required.");
   }
 
+  const presetId = options.presetId ?? "aster-society";
+  const preset = buildWorkspacePreset(presetId);
+  const orgId = options.organisationId?.trim() || preset.organisation_id;
   const doc = createDocClient(region);
   const cognitoSubs = options.cognitoSubs ?? {};
-  const seedItems = buildSeedDynamoItems(ORGANISATION_ID, cognitoSubs);
+  const seedItems = buildSeedDynamoItems(orgId, cognitoSubs, presetId);
 
   let successionCreated = 0;
   let successionSkipped = 0;
@@ -525,7 +534,7 @@ export async function seedSuccessionData(options: {
     await doc.send(
       new UpdateCommand({
         TableName: successionTable,
-        Key: { PK: `ORG#${ORGANISATION_ID}`, SK: `MEMBER#${memberId}` },
+        Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${memberId}` },
         UpdateExpression: "SET cognito_sub = :sub",
         ExpressionAttributeValues: { ":sub": sub },
       })
@@ -534,7 +543,7 @@ export async function seedSuccessionData(options: {
   }
 
   if (options.includeSampleHandovers) {
-    for (const handover of SEED_HANDOVERS) {
+    for (const handover of preset.handovers) {
       try {
         await doc.send(
           new PutCommand({

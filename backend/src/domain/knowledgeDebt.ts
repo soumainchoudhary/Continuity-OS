@@ -82,6 +82,7 @@ export function resolveRequirementViews(params: {
     let lastAcknowledgedAt: string | null = null;
     let expiresAt: string | null = null;
     let isStale = false;
+    let awaitingCoordinatorApproval = false;
 
     const reviewDays =
       typeof req.review_interval_days === "number" &&
@@ -92,14 +93,20 @@ export function resolveRequirementViews(params: {
 
     for (const candidate of candidates) {
       const ack = isHandoverAcknowledged(candidate);
-      let effectiveStatus: RequirementLifecycleStatus = ack
-        ? "Acknowledged"
-        : candidate.status;
+      const pendingApproval =
+        ack &&
+        Boolean(req.requires_coordinator_approval) &&
+        !candidate.coordinator_approved_at;
+      let effectiveStatus: RequirementLifecycleStatus = pendingApproval
+        ? "Shared"
+        : ack
+          ? "Acknowledged"
+          : candidate.status;
       let candidateLastAck: string | null = null;
       let candidateExpiresAt: string | null = null;
       let candidateStale = false;
 
-      if (ack) {
+      if (ack && !pendingApproval) {
         candidateLastAck = candidate.acknowledged_at ?? candidate.updated_at;
         if (reviewDays !== null) {
           const ackMs = Date.parse(candidateLastAck);
@@ -117,10 +124,11 @@ export function resolveRequirementViews(params: {
       if (STATUS_PRIORITY[effectiveStatus] >= STATUS_PRIORITY[bestStatus]) {
         bestStatus = effectiveStatus;
         resolvedHandoverId = candidate.handover_id;
-        acknowledged = ack && !candidateStale;
+        acknowledged = ack && !pendingApproval && !candidateStale;
         lastAcknowledgedAt = candidateLastAck;
         expiresAt = candidateExpiresAt;
         isStale = candidateStale;
+        awaitingCoordinatorApproval = pendingApproval;
       }
     }
 
@@ -133,6 +141,7 @@ export function resolveRequirementViews(params: {
       last_acknowledged_at: lastAcknowledgedAt,
       expires_at: expiresAt,
       is_stale: isStale,
+      awaiting_coordinator_approval: awaitingCoordinatorApproval,
     });
   }
 

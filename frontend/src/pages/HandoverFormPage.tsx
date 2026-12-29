@@ -24,6 +24,7 @@ export function HandoverFormPage({
 
   const initialDept = searchParams.get("departmentId") ?? "";
   const initialReqId = searchParams.get("requirementId");
+  const renewFromId = searchParams.get("renewFrom");
 
   const [savedHandover, setSavedHandover] = useState<Handover | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -81,6 +82,46 @@ export function HandoverFormPage({
             setCompletedRaw(h.completed_work.join("\n"));
             setPendingRaw(h.pending_tasks.map((t) => t.title).join("\n"));
             setBlockersRaw(h.blockers.join("\n"));
+          }
+        } else if (renewFromId) {
+          try {
+            const [outgoing, incoming] = await Promise.all([
+              apiClient.listHandovers("outgoing"),
+              apiClient.listHandovers("incoming"),
+            ]);
+            const canReadSource = [...outgoing, ...incoming].some(
+              (h) => h.handover_id === renewFromId
+            );
+            if (canReadSource) {
+              const detail = await apiClient.getHandoverDetail(renewFromId);
+              if (active) {
+                const h = detail.handover;
+                setTitle(
+                  h.title.startsWith("[Renewal]")
+                    ? h.title
+                    : `[Renewal] ${h.title}`
+                );
+                setDescription(h.description);
+                setCategory(h.category ?? ctx.departments[0]?.name ?? "General");
+                const candidateRecipient =
+                  h.recipient_user_ids.find((id) => id !== currentUserId) ??
+                  (h.sender_user_id !== currentUserId ? h.sender_user_id : "");
+                setRecipientId(candidateRecipient);
+                setSelectedReqIds(
+                  Array.from(
+                    new Set([
+                      ...(initialReqId ? [initialReqId] : []),
+                      ...(h.requirement_ids ?? []),
+                    ])
+                  )
+                );
+                setContext(h.context);
+                setCompletedRaw(h.completed_work.join("\n"));
+                setBlockersRaw(h.blockers.join("\n"));
+              }
+            }
+          } catch {
+            // Prior handover may not be readable by current user; proceed with preselected requirement.
           }
         }
       } catch (err) {

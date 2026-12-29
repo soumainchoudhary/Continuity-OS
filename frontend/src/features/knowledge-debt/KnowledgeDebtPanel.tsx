@@ -17,7 +17,11 @@ interface KnowledgeDebtPanelProps {
   report: ReadinessReport;
   requirements: KnowledgeRequirementView[];
   onOpenHandover: (handoverId: string) => void;
-  onCreateForRequirement: (departmentId: string, requirementId: string) => void;
+  onCreateForRequirement: (
+    departmentId: string,
+    requirementId: string,
+    renewFromHandoverId?: string
+  ) => void;
   onOpenSimulator: () => void;
   onExportAudit?: () => void;
 }
@@ -170,7 +174,21 @@ export function KnowledgeDebtPanel({
                     </span>
                   </div>
                 </div>
-                {req.resolved_handover_id ? (
+                {req.status === "Stale" ? (
+                  <button
+                    type="button"
+                    className="outline-accent btn-sm"
+                    onClick={() =>
+                      onCreateForRequirement(
+                        req.department_id,
+                        req.requirement_id,
+                        req.resolved_handover_id ?? undefined
+                      )
+                    }
+                  >
+                    Renew
+                  </button>
+                ) : req.resolved_handover_id ? (
                   <button
                     type="button"
                     className="secondary btn-sm"
@@ -261,7 +279,21 @@ export function KnowledgeDebtPanel({
                     </span>
                   </td>
                   <td className="cell-nowrap">
-                    {req.resolved_handover_id ? (
+                    {req.status === "Stale" ? (
+                      <button
+                        type="button"
+                        className="outline-accent btn-sm"
+                        onClick={() =>
+                          onCreateForRequirement(
+                            req.department_id,
+                            req.requirement_id,
+                            req.resolved_handover_id ?? undefined
+                          )
+                        }
+                      >
+                        Renew
+                      </button>
+                    ) : req.resolved_handover_id ? (
                       <button
                         type="button"
                         className="secondary btn-sm"

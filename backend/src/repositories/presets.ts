@@ -493,6 +493,7 @@ export function buildWorkspacePreset(
           critical: true,
           handover_id: "ho-lab-hepa",
           review_interval_days: 30,
+          requires_coordinator_approval: true,
         },
         {
           requirement_id: "req-lab-loto",
@@ -503,6 +504,7 @@ export function buildWorkspacePreset(
           critical: true,
           handover_id: "ho-lab-loto",
           review_interval_days: 60,
+          requires_coordinator_approval: true,
         },
         {
           requirement_id: "req-lab-spill",
@@ -513,6 +515,7 @@ export function buildWorkspacePreset(
           critical: true,
           handover_id: null,
           review_interval_days: 30,
+          requires_coordinator_approval: true,
         },
       ],
       processes: [
@@ -557,6 +560,8 @@ export function buildWorkspacePreset(
           shared_at: isoDaysAgo(47),
           acknowledged_at: isoDaysAgo(45),
           acknowledged_by: "lab-jordan",
+          coordinator_approved_at: isoDaysAgo(44),
+          coordinator_approved_by: "lab-hana",
         },
         {
           handover_id: "ho-lab-loto",
@@ -579,6 +584,8 @@ export function buildWorkspacePreset(
           shared_at: isoDaysAgo(10),
           acknowledged_at: isoDaysAgo(7),
           acknowledged_by: "lab-jordan",
+          coordinator_approved_at: isoDaysAgo(6),
+          coordinator_approved_by: "lab-hana",
         },
       ],
       activities: [

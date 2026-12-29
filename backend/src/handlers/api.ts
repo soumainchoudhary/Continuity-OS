@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
   assertCanAcknowledgeHandover,
+  assertCanApproveHandover,
   assertCanArchiveHandover,
   assertCanEditHandover,
   assertCanReadHandover,
+  assertCanRequestChanges,
   assertCanShareHandover,
 } from "../domain/authorization";
 import { runGraduationSimulation } from "../domain/graduationSimulator";
@@ -559,7 +561,7 @@ export async function handleApiRequest(
         if (!handover) {
           throw new HttpError(404, "NOT_FOUND", "Handover not found.");
         }
-        assertCanReadHandover(caller.userId, handover);
+        assertCanReadHandover(caller.userId, handover, memberProfile.designation);
         const [allAttachments, activity] = await Promise.all([
           deps.store.listAttachmentsByHandover(handoverId),
           deps.store.listActivityByHandover(handoverId),
@@ -600,7 +602,7 @@ export async function handleApiRequest(
 
     // Handover Actions
     const actionMatch = normalizedPath.match(
-      /^\/handovers\/([^/]+)\/(share|acknowledge|archive|ai-summary|ai-interview|attachments)$/
+      /^\/handovers\/([^/]+)\/(share|acknowledge|request-changes|approve|archive|ai-summary|ai-interview|attachments)$/
     );
     if (actionMatch && method === "POST") {
       const handoverId = decodeURIComponent(actionMatch[1]);
@@ -691,6 +693,57 @@ export async function handleApiRequest(
         return json(200, updated);
       }
 
+      if (action === "request-changes") {
+        assertCanRequestChanges(caller.userId, existing);
+        assertValidStatusTransition(existing.status, "Draft");
+        const body = (req.body ?? {}) as { comment?: unknown };
+        const comment =
+          typeof body.comment === "string" && body.comment.trim()
+            ? body.comment.trim().slice(0, 500)
+            : "Returned by successor for revisions.";
+        const now = new Date().toISOString();
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          {
+            status: "Draft",
+            shared_at: null,
+            review_comment: comment,
+            updated_at: now,
+          },
+          existing.updated_at
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "changes_requested",
+          minimal_event_metadata: { comment },
+        });
+        return json(200, updated);
+      }
+
+      if (action === "approve") {
+        assertCanApproveHandover(caller.userId, memberProfile.designation, existing);
+        if (existing.coordinator_approved_at) {
+          return json(200, existing);
+        }
+        const now = new Date().toISOString();
+        const updated = await deps.store.updateHandoverRecord(
+          handoverId,
+          {
+            coordinator_approved_at: now,
+            coordinator_approved_by: caller.userId,
+            updated_at: now,
+          },
+          existing.updated_at
+        );
+        await deps.store.recordActivityEvent({
+          handover_id: handoverId,
+          actor_user_id: caller.userId,
+          event_type: "coordinator_approved",
+        });
+        return json(200, updated);
+      }
+
       if (action === "archive") {
         assertCanArchiveHandover(caller.userId, existing);
         if (existing.status === "Archived") {
@@ -711,7 +764,7 @@ export async function handleApiRequest(
       }
 
       if (action === "ai-summary") {
-        assertCanReadHandover(caller.userId, existing);
+        assertCanReadHandover(caller.userId, existing, memberProfile.designation);
         return json(200, await deps.ai.generateSummary(existing));
       }
 
@@ -771,7 +824,7 @@ export async function handleApiRequest(
       if (!handover) {
         throw new HttpError(404, "NOT_FOUND", "Handover not found.");
       }
-      assertCanReadHandover(caller.userId, handover);
+      assertCanReadHandover(caller.userId, handover, memberProfile.designation);
       const attachment = await deps.store.getAttachmentById(
         handoverId,
         attachmentId

@@ -54,6 +54,9 @@ export interface Handover {
   references: ReferenceLink[];
   /** Explicit linkage to Knowledge Requirements updated on acknowledgement. */
   requirement_ids?: string[];
+  review_comment?: string | null;
+  coordinator_approved_at?: string | null;
+  coordinator_approved_by?: string | null;
   created_at: string;
   updated_at: string;
   shared_at: string | null;
@@ -78,7 +81,9 @@ export type ActivityEventType =
   | "created"
   | "updated"
   | "shared"
+  | "changes_requested"
   | "acknowledged"
+  | "coordinator_approved"
   | "archived"
   | "attachment_added";
 
@@ -213,6 +218,8 @@ export interface KnowledgeRequirement {
   handover_id: string | null;
   /** Optional compliance/freshness SLA in days before verification becomes Stale. */
   review_interval_days?: number | null;
+  /** Optional second-line coordinator sign-off gate before counting toward readiness. */
+  requires_coordinator_approval?: boolean;
 }
 
 export interface KnowledgeRequirementView extends KnowledgeRequirement {
@@ -223,6 +230,7 @@ export interface KnowledgeRequirementView extends KnowledgeRequirement {
   last_acknowledged_at?: string | null;
   expires_at?: string | null;
   is_stale?: boolean;
+  awaiting_coordinator_approval?: boolean;
 }
 
 export interface DepartmentReadiness {

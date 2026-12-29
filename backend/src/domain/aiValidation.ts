@@ -17,8 +17,28 @@ const SECRET_PATTERNS: Array<{ label: string; regex: RegExp }> = [
     regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   },
   {
+    label: "JWT Bearer Token",
+    regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+  },
+  {
+    label: "GitHub Token",
+    regex: /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
+  },
+  {
+    label: "Stripe Secret Key",
+    regex: /\b[sr]k_(?:live|test)_[0-9a-zA-Z]{16,}\b/g,
+  },
+  {
+    label: "Slack Token",
+    regex: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g,
+  },
+  {
+    label: "Database Credential URI",
+    regex: /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s]+:[^@\s]+@[^\s]+/gi,
+  },
+  {
     label: "Credential Assignment",
-    regex: /\b(password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*\S+/gi,
+    regex: /\b(password|passwd|client_secret|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*\S+/gi,
   },
 ];
 
@@ -30,7 +50,9 @@ export function redactSecrets(rawText: string): {
   const warnings: string[] = [];
 
   for (const p of SECRET_PATTERNS) {
+    p.regex.lastIndex = 0;
     if (p.regex.test(sanitized)) {
+      p.regex.lastIndex = 0;
       sanitized = sanitized.replace(p.regex, "[REDACTED_SECRET]");
       warnings.push(
         `Potential ${p.label} detected and redacted before model processing.`
@@ -39,6 +61,19 @@ export function redactSecrets(rawText: string): {
   }
 
   return { sanitized, warnings };
+}
+
+export function detectBlockedSecrets(fields: Array<string | undefined>): string[] {
+  const combined = fields.filter(Boolean).join("\n");
+  if (!combined.trim()) return [];
+  const findings: string[] = [];
+  for (const p of SECRET_PATTERNS) {
+    p.regex.lastIndex = 0;
+    if (p.regex.test(combined)) {
+      findings.push(p.label);
+    }
+  }
+  return findings;
 }
 
 export function validateInterviewRequest(payload: unknown): AiExitInterviewRequest {

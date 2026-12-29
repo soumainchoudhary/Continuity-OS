@@ -36,7 +36,19 @@ const SECRET_RULES: Array<{ label: string; pattern: RegExp }> = [
     label: "JWT Bearer Token",
     pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
   },
-  { label: "GitHub Token", pattern: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/ },
+  {
+    label: "GitHub Token",
+    pattern: /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
+  },
+  {
+    label: "Stripe Secret Key",
+    pattern: /\b[sr]k_(?:live|test)_[0-9a-zA-Z]{16,}\b/,
+  },
+  { label: "Slack Token", pattern: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/ },
+  {
+    label: "Database Credential URI",
+    pattern: /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s]+:[^@\s]+@[^\s]+/i,
+  },
   {
     label: "Hardcoded Credential Assignment",
     pattern: /\b(?:password|passwd|client_secret|secret_key|api_key)\s*[:=]\s*["']?[^\s"']{6,}/i,

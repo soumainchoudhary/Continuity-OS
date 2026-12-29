@@ -79,9 +79,9 @@ export function DashboardPage() {
       report={report}
       requirements={requirements}
       onOpenHandover={(id) => navigate(`/handovers/${encodeURIComponent(id)}`)}
-      onCreateForRequirement={(deptId, reqId) =>
+      onCreateForRequirement={(deptId, reqId, renewFromId) =>
         navigate(
-          `/handovers/new?departmentId=${encodeURIComponent(deptId)}&requirementId=${encodeURIComponent(reqId)}`
+          `/handovers/new?departmentId=${encodeURIComponent(deptId)}&requirementId=${encodeURIComponent(reqId)}${renewFromId ? `&renewFrom=${encodeURIComponent(renewFromId)}` : ""}`
         )
       }
       onOpenSimulator={() => navigate("/simulator")}

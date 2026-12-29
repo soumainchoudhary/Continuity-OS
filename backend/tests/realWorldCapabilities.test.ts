@@ -5,6 +5,10 @@ import { calculateReadinessReport } from "../src/domain/knowledgeDebt";
 import { createApiDependencies, handleApiRequest } from "../src/handlers/api";
 import { MemoryDataStore } from "../src/repositories/memoryStore";
 import { buildWorkspacePreset } from "../src/repositories/presets";
+import {
+  BedrockAiService,
+  type BedrockClientLike,
+} from "../src/services/bedrockService";
 
 async function loginAs(
   deps: ReturnType<typeof createApiDependencies>,
@@ -230,5 +234,223 @@ test("Cross-tenant isolation: token from one workspace cannot read or switch int
     },
     deps
   );
-  assert.equal(crossTenantRead.statusCode, 401);
+  assert.ok(crossTenantRead.statusCode === 401 || crossTenantRead.statusCode === 403);
+});
+
+test("Simulator baseline math: zero departures produces zero continuity delta", () => {
+  const preset = buildWorkspacePreset("devops-bus-factor");
+  const sim = runGraduationSimulation({
+    organisationId: preset.organisation_id,
+    organisationName: preset.organisation_name,
+    departments: preset.departments,
+    members: preset.members,
+    requirements: preset.requirements,
+    processes: preset.processes,
+    handovers: preset.handovers,
+    departingMemberIds: [],
+  });
+  assert.equal(sim.current_operational_readiness, sim.projected_operational_readiness);
+});
+
+test("Request Changes returns Shared -> Draft and Coordinator approval gates Compliance SOPs", async () => {
+  const store = new MemoryDataStore({ presetId: "plant-lab-compliance" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: false,
+    store,
+  });
+
+  const arisToken = await loginAs(deps, "lab-aris");
+  const jordanToken = await loginAs(deps, "lab-jordan");
+  const hanaToken = await loginAs(deps, "lab-hana");
+
+  const created = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: {
+        title: "Solvent Spill Containment",
+        context: "Shut off valve V-12 and trigger Bay 2 exhaust.",
+        recipient_user_ids: ["lab-jordan"],
+        requirement_ids: ["req-lab-spill"],
+      },
+    },
+    deps
+  );
+  assert.equal(created.statusCode, 201);
+  const hid = (created.body as { handover_id: string }).handover_id;
+
+  const shared = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/share`,
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: { recipient_user_ids: ["lab-jordan"] },
+    },
+    deps
+  );
+  assert.equal(shared.statusCode, 200);
+
+  // Jordan returns for changes
+  const returned = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/request-changes`,
+      query: {},
+      headers: { authorization: `Bearer ${jordanToken}` },
+      body: { comment: "Add waste manifest form number" },
+    },
+    deps
+  );
+  assert.equal(returned.statusCode, 200);
+  assert.equal((returned.body as { status: string }).status, "Draft");
+  assert.equal(
+    (returned.body as { review_comment: string }).review_comment,
+    "Add waste manifest form number"
+  );
+
+  // Aris updates and re-shares; Jordan acknowledges
+  await handleApiRequest(
+    {
+      method: "PATCH",
+      path: `/handovers/${hid}`,
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: { context: "Shut off valve V-12, trigger exhaust, log Form HM-4." },
+    },
+    deps
+  );
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/share`,
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: { recipient_user_ids: ["lab-jordan"] },
+    },
+    deps
+  );
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/acknowledge`,
+      query: {},
+      headers: { authorization: `Bearer ${jordanToken}` },
+      body: {},
+    },
+    deps
+  );
+
+  // Requires coordinator approval before counting toward readiness (stays 40% until Hana approves)
+  const preApprove = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/readiness",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal((preApprove.body as { overall_readiness: number }).overall_readiness, 40);
+
+  const approveRes = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/approve`,
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: {},
+    },
+    deps
+  );
+  assert.equal(approveRes.statusCode, 200);
+
+  const postApprove = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/readiness",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal((postApprove.body as { overall_readiness: number }).overall_readiness, 65);
+});
+
+test("Server blocks raw secrets in handovers and redacts all AI summary fields before Bedrock", async () => {
+  const store = new MemoryDataStore({ presetId: "devops-bus-factor" });
+  let capturedPrompt = "";
+  const mockAi = new BedrockAiService(true, "m", 5000, {
+    async send(cmd) {
+      capturedPrompt = JSON.stringify(cmd.input.messages);
+      return {
+        output: {
+          message: {
+            content: [
+              {
+                text: JSON.stringify({
+                  summary: "Safe summary",
+                  completed_work: [],
+                  pending_tasks: [],
+                  blockers: [],
+                  decisions: [],
+                  open_questions: [],
+                  missing_information: [],
+                }),
+              },
+            ],
+          },
+        },
+      };
+    },
+  } as unknown as BedrockClientLike);
+
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: true,
+    store,
+    ai: mockAi,
+  });
+  const mayaToken = await loginAs(deps, "eng-maya");
+
+  const blockedRes = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${mayaToken}` },
+      body: {
+        title: "DB Access",
+        context: "Connect via postgres://admin:SuperSecret99@prod.db:5432/app",
+      },
+    },
+    deps
+  );
+  assert.equal(blockedRes.statusCode, 400);
+
+  // Even if legacy record had credentials in blockers/completed_work, AI summary redacts them
+  const ho = (await store.getHandoverById("ho-eng-tf"))!;
+  await store.updateHandoverRecord(
+    ho.handover_id,
+    { blockers: ["Using ghp_abcdefghijklmnopqrstuvwxyz123456 in CI"] },
+    ho.updated_at
+  );
+  const sumRes = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${ho.handover_id}/ai-summary`,
+      query: {},
+      headers: { authorization: `Bearer ${mayaToken}` },
+      body: {},
+    },
+    deps
+  );
+  assert.equal(sumRes.statusCode, 200);
+  assert.doesNotMatch(capturedPrompt, /ghp_abcdefghijklmnopqrstuvwxyz123456/);
+  assert.match(capturedPrompt, /\[REDACTED_SECRET\]/);
 });

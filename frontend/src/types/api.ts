@@ -66,6 +66,9 @@ export interface Handover {
   decisions: string[];
   references: ReferenceLink[];
   requirement_ids?: string[];
+  review_comment?: string | null;
+  coordinator_approved_at?: string | null;
+  coordinator_approved_by?: string | null;
   created_at: string;
   updated_at: string;
   shared_at: string | null;
@@ -93,7 +96,9 @@ export interface ActivityEvent {
     | "created"
     | "updated"
     | "shared"
+    | "changes_requested"
     | "acknowledged"
+    | "coordinator_approved"
     | "archived"
     | "attachment_added";
   event_timestamp: string;
@@ -202,12 +207,14 @@ export interface KnowledgeRequirementView {
   critical: boolean;
   handover_id: string | null;
   review_interval_days?: number | null;
+  requires_coordinator_approval?: boolean;
   status: RequirementLifecycleStatus;
   acknowledged: boolean;
   resolved_handover_id: string | null;
   last_acknowledged_at?: string | null;
   expires_at?: string | null;
   is_stale?: boolean;
+  awaiting_coordinator_approval?: boolean;
 }
 
 export interface DepartmentReadiness {

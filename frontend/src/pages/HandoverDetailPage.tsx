@@ -12,9 +12,11 @@ import type {
 
 export function HandoverDetailPage({
   currentUserId,
+  currentUserDesignation,
   members,
 }: {
   currentUserId: string;
+  currentUserDesignation: SuccessionMember["designation"];
   members: SuccessionMember[];
 }) {
   const { handoverId } = useParams<{ handoverId: string }>();
@@ -22,6 +24,8 @@ export function HandoverDetailPage({
 
   const [detail, setDetail] = useState<HandoverDetailResponse | null>(null);
   const [aiSummary, setAiSummary] = useState<AiSummaryOutput | null>(null);
+  const [revisionNote, setRevisionNote] = useState("");
+  const [showRevisionBox, setShowRevisionBox] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +72,13 @@ export function HandoverDetailPage({
   const isRecipient = handover.recipient_user_ids.includes(currentUserId);
   const canEdit = isSender && handover.status === "Draft";
   const canAck = isRecipient && !isSender && handover.status === "Shared";
+  const canApprove =
+    currentUserDesignation === "coordinator" &&
+    !isSender &&
+    handover.status === "Acknowledged" &&
+    !handover.coordinator_approved_at;
+  const canRenew =
+    (isSender || isRecipient) && handover.status === "Acknowledged";
   const canArchive = isSender && handover.status !== "Archived";
 
   async function handleAcknowledge() {
@@ -82,6 +93,43 @@ export function HandoverDetailPage({
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Acknowledgement failed."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestChanges() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiClient.requestChangesHandover(
+        handover.handover_id,
+        revisionNote.trim() || undefined
+      );
+      setShowRevisionBox(false);
+      setRevisionNote("");
+      setNotice("Returned to sender as Draft for revisions.");
+      await refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Request changes failed."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCoordinatorApprove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiClient.approveHandover(handover.handover_id);
+      setNotice("Coordinator compliance sign-off recorded.");
+      await refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Coordinator approval failed."
       );
     } finally {
       setBusy(false);
@@ -178,13 +226,47 @@ export function HandoverDetailPage({
             </button>
           )}
           {canAck && (
+            <>
+              <button
+                type="button"
+                className="success-btn"
+                disabled={busy}
+                onClick={() => void handleAcknowledge()}
+              >
+                {busy ? "Acknowledging..." : "Acknowledge"}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setShowRevisionBox((v) => !v)}
+              >
+                Request Changes
+              </button>
+            </>
+          )}
+          {canApprove && (
             <button
               type="button"
               className="success-btn"
               disabled={busy}
-              onClick={() => void handleAcknowledge()}
+              onClick={() => void handleCoordinatorApprove()}
             >
-              {busy ? "Acknowledging..." : "Acknowledge"}
+              Grant Approval
+            </button>
+          )}
+          {canRenew && (
+            <button
+              type="button"
+              className="outline-accent"
+              disabled={busy}
+              onClick={() =>
+                navigate(
+                  `/handovers/new?renewFrom=${encodeURIComponent(handover.handover_id)}`
+                )
+              }
+            >
+              Renew
             </button>
           )}
           {canArchive && (
@@ -202,6 +284,40 @@ export function HandoverDetailPage({
 
       {notice && <div className="alert-success">{notice}</div>}
       {error && <div className="alert-error">{error}</div>}
+      {handover.status === "Draft" && handover.review_comment && (
+        <div className="alert-warn">
+          <strong>Revision requested:</strong> {handover.review_comment}
+        </div>
+      )}
+      {showRevisionBox && canAck && (
+        <div className="card stack">
+          <label>
+            <small>Revision reason</small>
+            <input
+              value={revisionNote}
+              onChange={(e) => setRevisionNote(e.target.value)}
+              placeholder="Specify missing details or steps needed before acknowledgement"
+            />
+          </label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleRequestChanges()}
+            >
+              Send Back to Draft
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => setShowRevisionBox(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="detail-grid">
         <div className="stack">
@@ -302,6 +418,12 @@ export function HandoverDetailPage({
               <dt>Updated</dt><dd>{new Date(handover.updated_at).toLocaleDateString()}</dd>
               {handover.shared_at && <><dt>Shared</dt><dd>{new Date(handover.shared_at).toLocaleDateString()}</dd></>}
               {handover.acknowledged_at && <><dt>Acknowledged</dt><dd>{new Date(handover.acknowledged_at).toLocaleDateString()}</dd></>}
+              {handover.coordinator_approved_at && (
+                <>
+                  <dt>Approved</dt>
+                  <dd>{new Date(handover.coordinator_approved_at).toLocaleDateString()}</dd>
+                </>
+              )}
             </dl>
             {handover.requirement_ids && handover.requirement_ids.length > 0 && (
               <div>

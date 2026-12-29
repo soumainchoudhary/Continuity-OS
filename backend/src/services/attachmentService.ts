@@ -108,12 +108,13 @@ export class AttachmentService {
         if (
           typeof head.ContentLength !== "number" ||
           head.ContentLength <= 0 ||
-          head.ContentLength > MAX_ATTACHMENT_BYTES
+          head.ContentLength > MAX_ATTACHMENT_BYTES ||
+          head.ContentLength !== attachment.size_bytes
         ) {
           throw new HttpError(
             400,
             "INVALID_FILE_SIZE",
-            "Uploaded S3 object has invalid or oversized ContentLength."
+            "Uploaded S3 object size does not match signed attachment metadata."
           );
         }
         if (

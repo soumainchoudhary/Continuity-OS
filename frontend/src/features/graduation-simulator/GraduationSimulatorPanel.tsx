@@ -9,7 +9,11 @@ interface GraduationSimulatorPanelProps {
   context: SimulatorContextResponse;
   onRunSimulation: (req: SimulationRequest) => Promise<SimulationResult>;
   onOpenHandover: (handoverId: string) => void;
-  onCreateForRequirement: (departmentId: string, requirementId: string) => void;
+  onCreateForRequirement: (
+    departmentId: string,
+    requirementId: string,
+    renewFromHandoverId?: string
+  ) => void;
 }
 
 export function GraduationSimulatorPanel({
@@ -18,7 +22,13 @@ export function GraduationSimulatorPanel({
   onOpenHandover,
   onCreateForRequirement,
 }: GraduationSimulatorPanelProps) {
-  const [selectedIds, setSelectedIds] = useState<string[]>(["aster-lina"]);
+  const defaultSelectedIds = context.members[0]?.member_id
+    ? [context.members[0].member_id]
+    : [];
+  const [selectedIds, setSelectedIds] = useState<string[]>(defaultSelectedIds);
+  const visibleSelectedIds = selectedIds.filter((id) =>
+    context.members.some((m) => m.member_id === id)
+  );
   const [departmentId, setDepartmentId] = useState("");
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -36,7 +46,7 @@ export function GraduationSimulatorPanel({
     setError(null);
     try {
       const sim = await onRunSimulation({
-        departing_member_ids: selectedIds,
+        departing_member_ids: visibleSelectedIds,
         department_id: departmentId || undefined,
       });
       setResult(sim);
@@ -48,7 +58,7 @@ export function GraduationSimulatorPanel({
   }
 
   function handleReset() {
-    setSelectedIds(["aster-lina"]);
+    setSelectedIds(defaultSelectedIds);
     setDepartmentId("");
     setResult(null);
     setError(null);
@@ -70,11 +80,11 @@ export function GraduationSimulatorPanel({
             <span className="eyebrow" style={{ marginBottom: 0 }}>
               Departing Members
             </span>
-            <small>{selectedIds.length} selected</small>
+            <small>{visibleSelectedIds.length} selected</small>
           </div>
           <div className="checkbox-grid">
             {context.members.map((m) => {
-              const checked = selectedIds.includes(m.member_id);
+              const checked = visibleSelectedIds.includes(m.member_id);
               return (
                 <label
                   key={m.member_id}
@@ -330,18 +340,19 @@ export function GraduationSimulatorPanel({
                         </span>
                       </div>
                     </div>
-                    {dep.status === "Missing" && (
+                    {(dep.status === "Missing" || dep.status === "Stale") && (
                       <button
                         type="button"
                         className="secondary btn-sm"
                         onClick={() =>
                           onCreateForRequirement(
                             dep.department_id,
-                            dep.requirement_id
+                            dep.requirement_id,
+                            dep.resolved_handover_id ?? undefined
                           )
                         }
                       >
-                        Create Handover
+                        {dep.status === "Stale" ? "Renew" : "Create Handover"}
                       </button>
                     )}
                   </li>

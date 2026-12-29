@@ -1,4 +1,6 @@
+import type { WorkspacePresetId } from "../types/domain";
 import { seedSuccessionData } from "./dynamoStore";
+import { buildWorkspacePreset } from "./presets";
 
 async function main() {
   const region = process.env.AWS_REGION?.trim();
@@ -12,23 +14,40 @@ async function main() {
     process.exit(1);
   }
 
+  const presetArg = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1];
+  const rawPreset = (presetArg || process.env.WORKSPACE_PRESET || "aster-society").trim();
+  const validPresets: WorkspacePresetId[] = [
+    "devops-bus-factor",
+    "msp-client-transitions",
+    "plant-lab-compliance",
+    "aster-society",
+  ];
+  const presetId: WorkspacePresetId = validPresets.includes(
+    rawPreset as WorkspacePresetId
+  )
+    ? (rawPreset as WorkspacePresetId)
+    : "aster-society";
+
   const includeSampleHandovers =
     process.argv.includes("--with-handovers") ||
     process.env.SEED_SAMPLE_HANDOVERS === "true";
 
-  const cognitoSubs = {
+  const preset = buildWorkspacePreset(presetId);
+  const cognitoSubs: Record<string, string | undefined> = {
     "aster-lina": process.env.COGNITO_SUB_LINA?.trim() || undefined,
     "aster-kai": process.env.COGNITO_SUB_KAI?.trim() || undefined,
     "aster-noor": process.env.COGNITO_SUB_NOOR?.trim() || undefined,
   };
+  for (const m of preset.members) {
+    const envKey = `COGNITO_SUB_${m.member_id.replace(/[^a-zA-Z0-9]/g, "_").toUpperCase()}`;
+    if (process.env[envKey]?.trim()) {
+      cognitoSubs[m.member_id] = process.env[envKey]!.trim();
+    }
+  }
 
-  if (
-    !cognitoSubs["aster-lina"] &&
-    !cognitoSubs["aster-kai"] &&
-    !cognitoSubs["aster-noor"]
-  ) {
+  if (!Object.values(cognitoSubs).some(Boolean)) {
     console.error(
-      "At least one Cognito sub (COGNITO_SUB_LINA, COGNITO_SUB_KAI, COGNITO_SUB_NOOR) must be provided."
+      "At least one Cognito sub env var must be provided (e.g., COGNITO_SUB_LINA or COGNITO_SUB_<MEMBER_ID>)."
     );
     process.exit(1);
   }
@@ -37,6 +56,7 @@ async function main() {
     region,
     successionTable,
     handoversTable,
+    presetId,
     cognitoSubs,
     includeSampleHandovers,
   });
