@@ -28,7 +28,11 @@ export interface WorkspacePresetSummary {
 
 export type HandoverStatus = "Draft" | "Shared" | "Acknowledged" | "Archived";
 export type HandoverPriority = "Low" | "Medium" | "High" | "Critical";
-export type RequirementLifecycleStatus = "Missing" | HandoverStatus | "Stale";
+export type RequirementLifecycleStatus =
+  | "Missing"
+  | HandoverStatus
+  | "Stale"
+  | "Pending Approval";
 export type RiskLevel =
   | "critical"
   | "high"
@@ -307,8 +311,11 @@ export interface AuditReport {
     shared_at: string | null;
     acknowledged_at: string | null;
     acknowledged_by: string | null;
+    coordinator_approved_at: string | null;
+    coordinator_approved_by: string | null;
     committed_attachments: number;
   }>;
+  activity_events: ActivityEvent[];
 }
 
 export interface SimulationRequest {

@@ -454,3 +454,210 @@ test("Server blocks raw secrets in handovers and redacts all AI summary fields b
   assert.doesNotMatch(capturedPrompt, /ghp_abcdefghijklmnopqrstuvwxyz123456/);
   assert.match(capturedPrompt, /\[REDACTED_SECRET\]/);
 });
+
+test("Segregation of duties, audit queue, Pending Approval badge, backup_departing simulator, and strict input/attachment validation", async () => {
+  const store = new MemoryDataStore({ presetId: "plant-lab-compliance" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: false,
+    store,
+  });
+  const arisToken = await loginAs(deps, "lab-aris");
+  const hanaToken = await loginAs(deps, "lab-hana");
+
+  // Non-coordinator blocked from /handovers?role=audit
+  const deniedAuditQueue = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/handovers",
+      query: { role: "audit" },
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(deniedAuditQueue.statusCode, 403);
+
+  // If Coordinator Hana is ALSO the recipient and acknowledges, Hana cannot self-approve (403)
+  const hoCreate = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: {
+        title: "Spill Handover",
+        context: "Secondary containment steps.",
+        recipient_user_ids: ["lab-hana"],
+        requirement_ids: ["req-lab-spill"],
+      },
+    },
+    deps
+  );
+  const hid = (hoCreate.body as { handover_id: string }).handover_id;
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/share`,
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: { recipient_user_ids: ["lab-hana"] },
+    },
+    deps
+  );
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/acknowledge`,
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: {},
+    },
+    deps
+  );
+
+  // Requirement surfaces as "Pending Approval" before second-line coordinator approval
+  const readinessPending = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/readiness",
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  const pendingReq = (
+    readinessPending.body as {
+      missing_critical_requirements: Array<{ requirement_id: string; status: string }>;
+    }
+  ).missing_critical_requirements.find((r) => r.requirement_id === "req-lab-spill");
+  assert.equal(pendingReq?.status, "Pending Approval");
+
+  // Coordinator cannot grant approval on handover where they were the recipient
+  const selfApproveBlocked = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${hid}/approve`,
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: {},
+    },
+    deps
+  );
+  assert.equal(selfApproveBlocked.statusCode, 403);
+
+  // Coordinator audit queue lists acknowledged items
+  const auditQueue = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/handovers",
+      query: { role: "audit" },
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(auditQueue.statusCode, 200);
+  assert.ok(
+    (auditQueue.body as Array<{ handover_id: string }>).some(
+      (h) => h.handover_id === hid
+    )
+  );
+
+  // Strict validation rejects bad priority, javascript: ref link, bad attachment secret, and unknown proc req
+  const badRef = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: {
+        title: "Bad Ref",
+        priority: "Urgent",
+        references: [{ label: "XSS", url: "javascript:alert(1)" }],
+      },
+    },
+    deps
+  );
+  assert.equal(badRef.statusCode, 400);
+
+  const badProc = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/admin/processes",
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: {
+        name: "Bad Proc",
+        department_id: "hazmat-loto",
+        responsible_member_id: "lab-aris",
+        required_requirement_ids: ["req-does-not-exist"],
+      },
+    },
+    deps
+  );
+  assert.equal(badProc.statusCode, 400);
+
+  const draftHo = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: { title: "Attachment Check", context: "Clean context" },
+    },
+    deps
+  );
+  const draftId = (draftHo.body as { handover_id: string }).handover_id;
+  const badAttach = await handleApiRequest(
+    {
+      method: "POST",
+      path: `/handovers/${draftId}/attachments`,
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: {
+        file_name: "notes.txt",
+        content_type: "text/plain",
+        size_bytes: 64,
+        content_base64: Buffer.from("STRIPE=sk_live_1234567890abcdef1234", "utf8").toString(
+          "base64"
+        ),
+      },
+    },
+    deps
+  );
+  assert.equal(badAttach.statusCode, 400);
+
+  // Simulator catches backup_departing when assigned successor leaves while primary owner stays
+  const engPreset = buildWorkspacePreset("devops-bus-factor");
+  const backupLostSim = runGraduationSimulation({
+    organisationId: engPreset.organisation_id,
+    organisationName: engPreset.organisation_name,
+    departments: engPreset.departments,
+    members: engPreset.members,
+    requirements: engPreset.requirements,
+    processes: engPreset.processes,
+    handovers: engPreset.handovers,
+    departingMemberIds: ["eng-devon"],
+  });
+  const tfProc = backupLostSim.affected_processes.find(
+    (p) => p.process_id === "proc-eng-release"
+  );
+  assert.ok(tfProc?.reasons.some((r) => r.code === "backup_departing"));
+
+  // audit-export includes activity_events & coordinator_approved_by
+  const auditRes = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/audit-export",
+      query: {},
+      headers: { authorization: `Bearer ${hanaToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  const auditPayload = auditRes.body as { activity_events: unknown[] };
+  assert.ok(Array.isArray(auditPayload.activity_events));
+  assert.ok(auditPayload.activity_events.length >= 2);
+});

@@ -52,11 +52,14 @@ export function assertCanApproveHandover(
       "Only a workspace coordinator can grant compliance approval."
     );
   }
-  if (handover.sender_user_id === userId) {
+  if (
+    handover.sender_user_id === userId ||
+    handover.recipient_user_ids.includes(userId)
+  ) {
     throw new HttpError(
       403,
       "FORBIDDEN",
-      "Sender cannot approve their own handover."
+      "Sender or acknowledging recipient cannot grant second-line coordinator approval."
     );
   }
   if (handover.status !== "Acknowledged") {

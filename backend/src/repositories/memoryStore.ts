@@ -201,6 +201,14 @@ export class MemoryDataStore implements ContinuityDataStore {
     );
   }
 
+  async listHandoversByStatus(status: HandoverStatus): Promise<Handover[]> {
+    return structuredClone(
+      this.handovers
+        .filter((h) => h.status === status)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    );
+  }
+
   async putHandover(handover: Handover): Promise<void> {
     const idx = this.handovers.findIndex(
       (h) => h.handover_id === handover.handover_id

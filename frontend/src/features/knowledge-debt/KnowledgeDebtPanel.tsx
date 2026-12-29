@@ -23,7 +23,7 @@ interface KnowledgeDebtPanelProps {
     renewFromHandoverId?: string
   ) => void;
   onOpenSimulator: () => void;
-  onExportAudit?: () => void;
+  onExportAudit?: (format: "csv" | "json") => void;
 }
 
 export function KnowledgeDebtPanel({
@@ -46,9 +46,22 @@ export function KnowledgeDebtPanel({
         <h1>Knowledge Debt &amp; Readiness</h1>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {onExportAudit && (
-            <button type="button" className="secondary" onClick={onExportAudit}>
-              Export Audit
-            </button>
+            <>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onExportAudit("csv")}
+              >
+                Export CSV
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onExportAudit("json")}
+              >
+                Export JSON
+              </button>
+            </>
           )}
           <button type="button" onClick={onOpenSimulator}>
             Run Impact Simulator

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { detectBlockedSecrets } from "../domain/aiValidation";
 import {
   assertCanAcknowledgeHandover,
   assertCanApproveHandover,
@@ -356,15 +357,19 @@ export async function handleApiRequest(
         if (m.cognito_sub) memberById.set(m.cognito_sub, m.name);
       }
 
-      const attachmentCounts = await Promise.all(
+      const attachmentAndActivity = await Promise.all(
         snapshot.handovers.map(async (h) => ({
           id: h.handover_id,
           count: (await deps.store.listAttachmentsByHandover(h.handover_id)).filter(
             (a) => a.status === "Committed"
           ).length,
+          events: await deps.store.listActivityByHandover(h.handover_id),
         }))
       );
-      const countMap = new Map(attachmentCounts.map((c) => [c.id, c.count]));
+      const countMap = new Map(attachmentAndActivity.map((c) => [c.id, c.count]));
+      const allEvents = attachmentAndActivity
+        .flatMap((c) => c.events)
+        .sort((a, b) => b.event_timestamp.localeCompare(a.event_timestamp));
 
       const auditReport: AuditReport = {
         generated_at: new Date().toISOString(),
@@ -401,8 +406,13 @@ export async function handleApiRequest(
           acknowledged_by: h.acknowledged_by
             ? memberById.get(h.acknowledged_by) ?? h.acknowledged_by
             : null,
+          coordinator_approved_at: h.coordinator_approved_at ?? null,
+          coordinator_approved_by: h.coordinator_approved_by
+            ? memberById.get(h.coordinator_approved_by) ?? h.coordinator_approved_by
+            : null,
           committed_attachments: countMap.get(h.handover_id) ?? 0,
         })),
+        activity_events: allEvents,
       };
       return json(200, auditReport);
     }
@@ -458,6 +468,17 @@ export async function handleApiRequest(
         ) {
           throw new HttpError(400, "VALIDATION_ERROR", "Unknown assigned_successor_id.");
         }
+        const validReqIds = new Set(snap.requirements.map((r) => r.requirement_id));
+        const badReqs = proc.required_requirement_ids.filter(
+          (id) => !validReqIds.has(id)
+        );
+        if (badReqs.length > 0) {
+          throw new HttpError(
+            400,
+            "VALIDATION_ERROR",
+            `Unknown required_requirement_ids: ${badReqs.join(", ")}`
+          );
+        }
         return json(200, await deps.store.upsertProcess(proc));
       }
     }
@@ -485,24 +506,54 @@ export async function handleApiRequest(
     if (normalizedPath === "/handovers") {
       if (method === "GET") {
         const role =
-          req.query.role === "incoming" ? "incoming" : "outgoing";
+          req.query.role === "audit"
+            ? "audit"
+            : req.query.role === "incoming"
+              ? "incoming"
+              : "outgoing";
         const status = req.query.status as HandoverStatus | undefined;
+
+        if (role === "audit") {
+          if (memberProfile.designation !== "coordinator") {
+            throw new HttpError(
+              403,
+              "FORBIDDEN",
+              "Only workspace coordinators can view the compliance audit queue."
+            );
+          }
+          const acked = await deps.store.listHandoversByStatus("Acknowledged");
+          return json(
+            200,
+            acked.sort(
+              (a, b) =>
+                Number(Boolean(a.coordinator_approved_at)) -
+                Number(Boolean(b.coordinator_approved_at))
+            )
+          );
+        }
 
         if (role === "incoming") {
           if (status === "Draft") return json(200, []);
-          const items = status
-            ? await deps.store.listHandoversByRecipient(caller.userId, status)
-            : [
-                ...(await deps.store.listHandoversByRecipient(
-                  caller.userId,
-                  "Shared"
-                )),
-                ...(await deps.store.listHandoversByRecipient(
-                  caller.userId,
-                  "Acknowledged"
-                )),
-              ];
-          return json(200, items);
+          const statusesToLoad: HandoverStatus[] = status
+            ? [status]
+            : ["Shared", "Acknowledged"];
+          const idVariants = Array.from(
+            new Set([caller.userId, memberProfile.member_id])
+          );
+          const merged = new Map<string, Handover>();
+          for (const uid of idVariants) {
+            for (const st of statusesToLoad) {
+              for (const item of await deps.store.listHandoversByRecipient(uid, st)) {
+                merged.set(item.handover_id, item);
+              }
+            }
+          }
+          return json(
+            200,
+            Array.from(merged.values()).sort((a, b) =>
+              b.updated_at.localeCompare(a.updated_at)
+            )
+          );
         }
 
         return json(
@@ -783,6 +834,22 @@ export async function handleApiRequest(
       if (action === "attachments") {
         assertCanEditHandover(caller.userId, existing);
         const input = (req.body ?? {}) as CreateAttachmentInput;
+        if (
+          input.content_base64 &&
+          ["text/plain", "text/markdown", "text/csv", "application/json"].includes(
+            String(input.content_type || "").toLowerCase()
+          )
+        ) {
+          const decoded = Buffer.from(input.content_base64, "base64").toString("utf8");
+          const secretHits = detectBlockedSecrets([decoded]);
+          if (secretHits.length > 0) {
+            throw new HttpError(
+              400,
+              "SECRET_DETECTED",
+              `Blocked secret content in attachment (${secretHits.join(", ")}).`
+            );
+          }
+        }
         const created = await deps.attachments.createPendingUpload({
           handoverId,
           uploadedBy: caller.userId,

@@ -105,7 +105,13 @@ export function App() {
           <Route path="/" element={<DashboardPage key={workspace.organisation_id} />} />
           <Route
             path="/vault"
-            element={<KnowledgeVaultPage key={workspace.organisation_id} members={members} />}
+            element={
+              <KnowledgeVaultPage
+                key={workspace.organisation_id}
+                members={members}
+                currentUserDesignation={user.designation}
+              />
+            }
           />
           <Route
             path="/handovers/new"

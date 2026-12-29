@@ -379,7 +379,7 @@ textarea { min-height: 96px; resize: vertical; }
 }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .badge[data-status="Missing"], .badge[data-status="Stale"], .badge[data-risk="critical"] { background: var(--critical-soft); color: var(--critical); border-color: var(--critical-border); }
-.badge[data-status="Draft"], .badge[data-risk="high"] { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-border); }
+.badge[data-status="Draft"], .badge[data-status="Pending Approval"], .badge[data-risk="high"] { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-border); }
 .badge[data-status="Shared"], .badge[data-risk="moderate"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 .badge[data-status="Acknowledged"], .badge[data-risk="ready"] { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
 .badge[data-status="Archived"] { background: var(--surface-muted); color: var(--muted); border-color: var(--border); }

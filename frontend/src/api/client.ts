@@ -232,6 +232,7 @@ export const apiClient = {
     weight: number;
     critical: boolean;
     review_interval_days?: number | null;
+    requires_coordinator_approval?: boolean;
   }) {
     return apiRequest<KnowledgeRequirementView>("/admin/requirements", {
       method: "POST",
@@ -282,7 +283,7 @@ export const apiClient = {
     });
   },
 
-  listHandovers(role: "incoming" | "outgoing") {
+  listHandovers(role: "incoming" | "outgoing" | "audit") {
     return apiRequest<Handover[]>(`/handovers?role=${role}`);
   },
 

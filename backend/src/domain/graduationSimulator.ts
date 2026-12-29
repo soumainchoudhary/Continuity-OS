@@ -108,6 +108,14 @@ export function runGraduationSimulation(input: {
       tasks.push({
         title: `Assign an active successor for "${proc.name}"`,
       });
+    } else if (!ownerDeparting && successorDeparting) {
+      reasons.push({
+        code: "backup_departing",
+        explanation: `Assigned backup "${successor?.name ?? proc.assigned_successor_id}" is departing, leaving "${proc.name}" with single-owner dependency on ${owner?.name ?? proc.responsible_member_id}.`,
+      });
+      tasks.push({
+        title: `Assign replacement backup for "${proc.name}"`,
+      });
     }
 
     for (const reqId of proc.required_requirement_ids) {
@@ -186,6 +194,19 @@ export function runGraduationSimulation(input: {
           title: `Re-verify expired "${req.title}"`,
           description: `Verification SLA expired for "${proc.name}" in ${deptName}.`,
           department_id: proc.department_id,
+          requirement_id: req.requirement_id,
+          handover_id: req.resolved_handover_id,
+        });
+      } else if (req.status === "Pending Approval") {
+        hasPreDepartureMissingMandatory = true;
+        reasons.push({
+          code: "unacknowledged_transfer",
+          explanation: `"${req.title}" has been acknowledged by the successor and is awaiting coordinator sign-off.`,
+          requirement_id: req.requirement_id,
+          handover_id: req.resolved_handover_id,
+        });
+        tasks.push({
+          title: `Approve "${req.title}" compliance sign-off`,
           requirement_id: req.requirement_id,
           handover_id: req.resolved_handover_id,
         });

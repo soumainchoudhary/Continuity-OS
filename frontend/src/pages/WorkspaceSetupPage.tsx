@@ -48,6 +48,7 @@ export function WorkspaceSetupPage({
   const [reqWeight, setReqWeight] = useState("25");
   const [reqSlaDays, setReqSlaDays] = useState("90");
   const [reqCritical, setReqCritical] = useState(true);
+  const [reqDualSignOff, setReqDualSignOff] = useState(false);
 
   const [procName, setProcName] = useState("");
   const [procDept, setProcDept] = useState("");
@@ -147,6 +148,7 @@ export function WorkspaceSetupPage({
         weight: Number(reqWeight),
         critical: reqCritical,
         review_interval_days: sla,
+        requires_coordinator_approval: reqDualSignOff,
       });
       setReqTitle("");
       setNotice(`Added requirement "${created.title}".`);
@@ -373,6 +375,7 @@ export function WorkspaceSetupPage({
                 <th>Unit</th>
                 <th>Weight</th>
                 <th>Review SLA</th>
+                <th>Control</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -386,6 +389,9 @@ export function WorkspaceSetupPage({
                   <td>{r.weight} pts</td>
                   <td>
                     {r.review_interval_days ? `${r.review_interval_days}d` : "None"}
+                  </td>
+                  <td>
+                    <small>{r.requires_coordinator_approval ? "Dual" : "Standard"}</small>
                   </td>
                   <td>
                     <span className="badge" data-status={r.status}>
@@ -404,7 +410,7 @@ export function WorkspaceSetupPage({
               padding: "14px 20px",
               borderTop: "1px solid var(--border)",
               display: "grid",
-              gridTemplateColumns: "2fr 1.2fr 80px 90px auto auto",
+              gridTemplateColumns: "2fr 1.2fr 80px 90px auto auto auto",
               gap: 10,
               alignItems: "center",
             }}
@@ -450,6 +456,15 @@ export function WorkspaceSetupPage({
                 onChange={(e) => setReqCritical(e.target.checked)}
               />
               <small>Critical</small>
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, width: "auto" }}>
+              <input
+                type="checkbox"
+                style={{ width: "auto" }}
+                checked={reqDualSignOff}
+                onChange={(e) => setReqDualSignOff(e.target.checked)}
+              />
+              <small>Dual Sign-Off</small>
             </label>
             <button type="submit" className="btn-sm" disabled={saving}>
               Add Requirement

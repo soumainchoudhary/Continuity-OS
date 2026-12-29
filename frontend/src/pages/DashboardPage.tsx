@@ -61,15 +61,58 @@ export function DashboardPage() {
     );
   }
 
-  async function handleExportAudit() {
+  async function handleExportAudit(format: "json" | "csv" = "csv") {
     const audit = await apiClient.getAuditExport();
-    const blob = new Blob([JSON.stringify(audit, null, 2)], {
-      type: "application/json",
-    });
+    let content: string;
+    let mime: string;
+    if (format === "csv") {
+      const esc = (v: unknown) => {
+        const s = String(v ?? "");
+        return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+      };
+      const lines = [
+        [
+          "Requirement ID",
+          "Requirement",
+          "Department",
+          "Weight",
+          "Critical",
+          "SLA Days",
+          "Status",
+          "Last Acknowledged",
+          "Expires At",
+          "Stale",
+          "Handover ID",
+        ].join(","),
+        ...audit.requirements.map((r) =>
+          [
+            r.requirement_id,
+            r.title,
+            r.department_name,
+            r.weight,
+            r.critical,
+            r.review_interval_days ?? "",
+            r.status,
+            r.last_acknowledged_at ?? "",
+            r.expires_at ?? "",
+            r.is_stale,
+            r.resolved_handover_id ?? "",
+          ]
+            .map(esc)
+            .join(",")
+        ),
+      ];
+      content = lines.join("\n");
+      mime = "text/csv;charset=utf-8";
+    } else {
+      content = JSON.stringify(audit, null, 2);
+      mime = "application/json";
+    }
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${audit.organisation_id}-audit-${audit.generated_at.slice(0, 10)}.json`;
+    a.download = `${audit.organisation_id}-audit-${audit.generated_at.slice(0, 10)}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -85,7 +128,7 @@ export function DashboardPage() {
         )
       }
       onOpenSimulator={() => navigate("/simulator")}
-      onExportAudit={() => void handleExportAudit()}
+      onExportAudit={(fmt) => void handleExportAudit(fmt)}
     />
   );
 }

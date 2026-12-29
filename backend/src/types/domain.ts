@@ -14,7 +14,11 @@ export type WorkspacePresetId =
 
 export type HandoverStatus = "Draft" | "Shared" | "Acknowledged" | "Archived";
 export type HandoverPriority = "Low" | "Medium" | "High" | "Critical";
-export type RequirementLifecycleStatus = "Missing" | HandoverStatus | "Stale";
+export type RequirementLifecycleStatus =
+  | "Missing"
+  | HandoverStatus
+  | "Stale"
+  | "Pending Approval";
 
 export type RiskLevel =
   | "critical"
@@ -285,6 +289,7 @@ export interface OperationalProcess {
 
 export type SimulationRiskReasonCode =
   | "role_unassigned"
+  | "backup_departing"
   | "sole_owner_untransferred"
   | "unacknowledged_transfer"
   | "expired_verification"
@@ -390,8 +395,11 @@ export interface AuditReport {
     shared_at: string | null;
     acknowledged_at: string | null;
     acknowledged_by: string | null;
+    coordinator_approved_at: string | null;
+    coordinator_approved_by: string | null;
     committed_attachments: number;
   }>;
+  activity_events: ActivityEvent[];
 }
 
 export interface AuthenticatedUser {

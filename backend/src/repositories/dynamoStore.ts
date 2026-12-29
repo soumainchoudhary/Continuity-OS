@@ -163,6 +163,26 @@ export class DynamoDataStore implements ContinuityDataStore {
     return (res.Items as Handover[] | undefined) ?? [];
   }
 
+  async listHandoversByStatus(status: HandoverStatus): Promise<Handover[]> {
+    const { handoversTable } = getTables();
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: handoversTable,
+        IndexName: "StatusIndex",
+        KeyConditionExpression: "#st = :status",
+        ExpressionAttributeNames: { "#st": "status" },
+        ExpressionAttributeValues: { ":status": status },
+      })
+    );
+    const members = await this.listMembers();
+    const { organisation_id } = getOrgMetaFromEnv();
+    return filterHandoversForOrganisation(
+      (res.Items as Handover[] | undefined) ?? [],
+      members,
+      organisation_id
+    );
+  }
+
   async putHandover(handover: Handover): Promise<void> {
     const { handoversTable } = getTables();
     await this.doc.send(
@@ -327,7 +347,7 @@ export class DynamoDataStore implements ContinuityDataStore {
       new ScanCommand({
         TableName: handoversTable,
         ProjectionExpression:
-          "handover_id, #st, sender_user_id, recipient_user_ids, acknowledged_at, requirement_ids",
+          "handover_id, #st, sender_user_id, recipient_user_ids, acknowledged_at, coordinator_approved_at, coordinator_approved_by, updated_at, requirement_ids",
         ExpressionAttributeNames: { "#st": "status" },
       })
     );

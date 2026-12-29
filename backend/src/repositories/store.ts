@@ -37,6 +37,7 @@ export interface ContinuityDataStore {
     recipientUserId: string,
     status?: HandoverStatus
   ): Promise<Handover[]>;
+  listHandoversByStatus(status: HandoverStatus): Promise<Handover[]>;
   putHandover(handover: Handover): Promise<void>;
   updateHandoverRecord(
     handoverId: string,

@@ -29,8 +29,9 @@ const STATUS_PRIORITY: Record<RequirementLifecycleStatus, number> = {
   Draft: 1,
   Stale: 2,
   Shared: 3,
-  Archived: 4,
-  Acknowledged: 5,
+  "Pending Approval": 4,
+  Archived: 5,
+  Acknowledged: 6,
 };
 
 export function isHandoverAcknowledged(handover: Handover): boolean {
@@ -98,7 +99,7 @@ export function resolveRequirementViews(params: {
         Boolean(req.requires_coordinator_approval) &&
         !candidate.coordinator_approved_at;
       let effectiveStatus: RequirementLifecycleStatus = pendingApproval
-        ? "Shared"
+        ? "Pending Approval"
         : ack
           ? "Acknowledged"
           : candidate.status;
@@ -245,9 +246,11 @@ export function calculateReadinessReport(input: {
           ? `Document missing critical requirement: ${req.title}`
           : req.status === "Stale"
             ? `Re-verify expired requirement: ${req.title}`
-            : req.status === "Shared"
-              ? `Acknowledge transferred requirement: ${req.title}`
-              : `Share draft for critical requirement: ${req.title}`,
+            : req.status === "Pending Approval"
+              ? `Grant coordinator sign-off: ${req.title}`
+              : req.status === "Shared"
+                ? `Acknowledge transferred requirement: ${req.title}`
+                : `Share draft for critical requirement: ${req.title}`,
       description: `${req.department_name} (${req.weight} weight pts) is currently "${req.status}".`,
       department_id: req.department_id,
       requirement_id: req.requirement_id,

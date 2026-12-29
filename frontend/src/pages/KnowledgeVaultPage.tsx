@@ -5,10 +5,13 @@ import type { Handover, SuccessionMember } from "../types/api";
 
 export function KnowledgeVaultPage({
   members,
+  currentUserDesignation = "outgoing",
 }: {
   members: SuccessionMember[];
+  currentUserDesignation?: SuccessionMember["designation"];
 }) {
-  const [tab, setTab] = useState<"incoming" | "outgoing">("incoming");
+  const isCoordinator = currentUserDesignation === "coordinator";
+  const [tab, setTab] = useState<"incoming" | "outgoing" | "audit">("incoming");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [handovers, setHandovers] = useState<Handover[]>([]);
@@ -78,6 +81,15 @@ export function KnowledgeVaultPage({
             >
               Outgoing
             </button>
+            {isCoordinator && (
+              <button
+                type="button"
+                aria-pressed={tab === "audit"}
+                onClick={() => setTab("audit")}
+              >
+                Pending Approval
+              </button>
+            )}
           </div>
 
           <div className="vault-filters">
@@ -119,8 +131,8 @@ export function KnowledgeVaultPage({
                 <tr>
                   <th>Handover</th>
                   <th>Category</th>
-                  <th>{tab === "incoming" ? "Sender" : "Successor"}</th>
-                  <th>Status</th>
+                  <th>{tab === "outgoing" ? "Successor" : "Sender"}</th>
+                  <th>{tab === "audit" ? "Sign-Off" : "Status"}</th>
                   <th>Updated</th>
                 </tr>
               </thead>
@@ -140,15 +152,30 @@ export function KnowledgeVaultPage({
                     </td>
                     <td className="cell-nowrap">{h.category ?? "General"}</td>
                     <td className="cell-nowrap">
-                      {tab === "incoming"
-                        ? memberName(h.sender_user_id)
-                        : h.recipient_user_ids.map(memberName).join(", ") ||
-                          "Unassigned"}
+                      {tab === "outgoing"
+                        ? h.recipient_user_ids.map(memberName).join(", ") ||
+                          "Unassigned"
+                        : memberName(h.sender_user_id)}
                     </td>
                     <td className="cell-nowrap">
-                      <span className="badge" data-status={h.status}>
-                        {h.status}
-                      </span>
+                      {tab === "audit" ? (
+                        <span
+                          className="badge"
+                          data-status={
+                            h.coordinator_approved_at
+                              ? "Acknowledged"
+                              : "Pending Approval"
+                          }
+                        >
+                          {h.coordinator_approved_at
+                            ? "Approved"
+                            : "Needs Approval"}
+                        </span>
+                      ) : (
+                        <span className="badge" data-status={h.status}>
+                          {h.status}
+                        </span>
+                      )}
                     </td>
                     <td className="cell-nowrap">
                       {new Date(h.updated_at).toLocaleDateString()}

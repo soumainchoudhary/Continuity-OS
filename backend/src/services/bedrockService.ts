@@ -230,17 +230,31 @@ export class BedrockAiService {
     redactionWarnings: string[]
   ): AiExitInterviewResponse {
     const lower = input.currentAnswer.toLowerCase();
+    const stopWords = new Set(["and", "the", "for", "with", "process", "setup", "procedure"]);
+    const matchesRequirement = (label: string) => {
+      const keywords = label
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !stopWords.has(w));
+      if (keywords.length === 0) return lower.includes(label.toLowerCase());
+      const hits = keywords.filter((kw) => lower.includes(kw)).length;
+      return hits >= Math.min(2, keywords.length);
+    };
+
     const targetReq =
-      input.requirements.find((r) =>
-        lower.includes(r.label.toLowerCase().split(" ")[0])
-      ) ?? input.requirements[0];
+      input.requirements.find((r) => matchesRequirement(r.label)) ??
+      input.requirements[0];
 
     const missingRequirements = input.requirements
       .filter((r) => {
-        if (r.requirement_id === targetReq?.requirement_id && input.currentAnswer.length > 40) {
+        if (
+          r.requirement_id === targetReq?.requirement_id &&
+          input.currentAnswer.length > 40 &&
+          matchesRequirement(r.label)
+        ) {
           return false;
         }
-        return !lower.includes(r.label.toLowerCase().split(" ")[0]);
+        return !matchesRequirement(r.label);
       })
       .slice(0, 2)
       .map((r) => ({

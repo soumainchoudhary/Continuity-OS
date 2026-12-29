@@ -39,8 +39,20 @@ const DISALLOWED_EXTENSIONS = [
   ".svg",
 ];
 
+const VALID_PRIORITIES = new Set(["Low", "Medium", "High", "Critical"]);
+const VALID_TASK_STATUSES = new Set(["Pending", "In Progress", "Blocked", "Done"]);
+
 function isStringArray(val: unknown): val is string[] {
   return Array.isArray(val) && val.every((item) => typeof item === "string");
+}
+
+function isSafeReferenceUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInput {
@@ -115,17 +127,64 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
       message: "decisions must be an array of strings.",
     });
   }
-  if (raw.pending_tasks !== undefined && !Array.isArray(raw.pending_tasks)) {
+  if (
+    raw.priority !== undefined &&
+    (typeof raw.priority !== "string" || !VALID_PRIORITIES.has(raw.priority))
+  ) {
     errors.push({
-      field: "pending_tasks",
-      message: "pending_tasks must be an array.",
+      field: "priority",
+      message: "priority must be Low, Medium, High, or Critical.",
     });
   }
-  if (raw.references !== undefined && !Array.isArray(raw.references)) {
-    errors.push({
-      field: "references",
-      message: "references must be an array.",
-    });
+  if (raw.pending_tasks !== undefined) {
+    if (!Array.isArray(raw.pending_tasks)) {
+      errors.push({
+        field: "pending_tasks",
+        message: "pending_tasks must be an array.",
+      });
+    } else {
+      for (const t of raw.pending_tasks) {
+        if (
+          typeof t !== "object" ||
+          t === null ||
+          typeof (t as { title?: unknown }).title !== "string" ||
+          !(t as { title: string }).title.trim() ||
+          ((t as { status?: unknown }).status !== undefined &&
+            (typeof (t as { status?: unknown }).status !== "string" ||
+              !VALID_TASK_STATUSES.has((t as { status: string }).status)))
+        ) {
+          errors.push({
+            field: "pending_tasks",
+            message: "Each pending task must have a non-empty title and valid status.",
+          });
+          break;
+        }
+      }
+    }
+  }
+  if (raw.references !== undefined) {
+    if (!Array.isArray(raw.references)) {
+      errors.push({
+        field: "references",
+        message: "references must be an array.",
+      });
+    } else {
+      for (const r of raw.references) {
+        if (
+          typeof r !== "object" ||
+          r === null ||
+          typeof (r as { label?: unknown }).label !== "string" ||
+          typeof (r as { url?: unknown }).url !== "string" ||
+          !isSafeReferenceUrl((r as { url: string }).url)
+        ) {
+          errors.push({
+            field: "references",
+            message: "Each reference link must use a valid http:// or https:// URL.",
+          });
+          break;
+        }
+      }
+    }
   }
   if (
     raw.expectedUpdatedAt !== undefined &&

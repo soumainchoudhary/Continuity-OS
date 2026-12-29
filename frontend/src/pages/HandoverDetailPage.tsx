@@ -75,6 +75,7 @@ export function HandoverDetailPage({
   const canApprove =
     currentUserDesignation === "coordinator" &&
     !isSender &&
+    !isRecipient &&
     handover.status === "Acknowledged" &&
     !handover.coordinator_approved_at;
   const canRenew =
