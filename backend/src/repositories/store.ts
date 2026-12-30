@@ -59,6 +59,10 @@ export interface ContinuityDataStore {
   upsertMember(member: SuccessionMember): Promise<SuccessionMember>;
   upsertRequirement(req: KnowledgeRequirement): Promise<KnowledgeRequirement>;
   upsertProcess(proc: OperationalProcess): Promise<OperationalProcess>;
+  deleteDepartment(departmentId: string): Promise<void>;
+  deleteMember(memberId: string): Promise<void>;
+  deleteRequirement(requirementId: string): Promise<void>;
+  deleteProcess(processId: string): Promise<void>;
   switchLocalPreset?(
     presetId: WorkspacePresetId
   ): Promise<{ snapshot: SuccessionSnapshot; defaultMember: SuccessionMember }>;

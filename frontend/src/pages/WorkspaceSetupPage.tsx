@@ -215,6 +215,25 @@ export function WorkspaceSetupPage({
     }
   }
 
+  async function handleDeleteEntity(
+    entity: "departments" | "members" | "requirements" | "processes",
+    id: string,
+    label: string
+  ) {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.deleteAdminEntity(entity, id);
+      setNotice(`Deleted "${label}".`);
+      await Promise.all([loadAll(), onWorkspaceMutated()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="card loading-panel">
@@ -243,9 +262,27 @@ export function WorkspaceSetupPage({
         </div>
         <div className="dept-grid">
           {departments.map((d) => (
-            <div key={d.department_id} className="dept-row">
-              <strong>{d.name}</strong>
-              {d.description && <small>{d.description}</small>}
+            <div key={d.department_id} className="dept-row row-between">
+              <div>
+                <strong>{d.name}</strong>
+                {d.description && (
+                  <div>
+                    <small>{d.description}</small>
+                  </div>
+                )}
+              </div>
+              {isCoordinator && (
+                <button
+                  type="button"
+                  className="quiet btn-sm"
+                  disabled={saving}
+                  onClick={() =>
+                    void handleDeleteEntity("departments", d.department_id, d.name)
+                  }
+                >
+                  Delete
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -289,6 +326,7 @@ export function WorkspaceSetupPage({
                 <th>Role</th>
                 <th>Email</th>
                 <th>Designation</th>
+                {isCoordinator && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
@@ -298,6 +336,22 @@ export function WorkspaceSetupPage({
                   <td>{m.role_title}</td>
                   <td><small>{m.email}</small></td>
                   <td><span className="badge">{m.designation}</span></td>
+                  {isCoordinator && (
+                    <td>
+                      {m.member_id !== currentUser.member_id && (
+                        <button
+                          type="button"
+                          className="quiet btn-sm"
+                          disabled={saving}
+                          onClick={() =>
+                            void handleDeleteEntity("members", m.member_id, m.name)
+                          }
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -377,6 +431,7 @@ export function WorkspaceSetupPage({
                 <th>Review SLA</th>
                 <th>Control</th>
                 <th>Status</th>
+                {isCoordinator && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
@@ -398,6 +453,20 @@ export function WorkspaceSetupPage({
                       {r.status}
                     </span>
                   </td>
+                  {isCoordinator && (
+                    <td>
+                      <button
+                        type="button"
+                        className="quiet btn-sm"
+                        disabled={saving}
+                        onClick={() =>
+                          void handleDeleteEntity("requirements", r.requirement_id, r.title)
+                        }
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -486,6 +555,7 @@ export function WorkspaceSetupPage({
                 <th>Owner</th>
                 <th>Assigned Backup</th>
                 <th>Mandatory Checks</th>
+                {isCoordinator && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
@@ -523,6 +593,20 @@ export function WorkspaceSetupPage({
                       )}
                     </td>
                     <td>{proc.required_requirement_ids.length}</td>
+                    {isCoordinator && (
+                      <td>
+                        <button
+                          type="button"
+                          className="quiet btn-sm"
+                          disabled={saving}
+                          onClick={() =>
+                            void handleDeleteEntity("processes", proc.process_id, proc.name)
+                          }
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

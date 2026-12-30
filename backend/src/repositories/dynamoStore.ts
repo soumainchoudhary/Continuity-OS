@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -424,6 +425,33 @@ export class DynamoDataStore implements ContinuityDataStore {
       })
     );
     return proc;
+  }
+
+  async deleteDepartment(departmentId: string): Promise<void> {
+    await this.deleteSuccessionItem(`DEPT#${departmentId}`);
+  }
+
+  async deleteMember(memberId: string): Promise<void> {
+    await this.deleteSuccessionItem(`MEMBER#${memberId}`);
+  }
+
+  async deleteRequirement(requirementId: string): Promise<void> {
+    await this.deleteSuccessionItem(`REQ#${requirementId}`);
+  }
+
+  async deleteProcess(processId: string): Promise<void> {
+    await this.deleteSuccessionItem(`PROC#${processId}`);
+  }
+
+  private async deleteSuccessionItem(sk: string): Promise<void> {
+    const { successionTable } = getTables();
+    const { organisation_id } = getOrgMetaFromEnv();
+    await this.doc.send(
+      new DeleteCommand({
+        TableName: successionTable,
+        Key: { PK: `ORG#${organisation_id}`, SK: sk },
+      })
+    );
   }
 
   private async queryAllPages<T>(

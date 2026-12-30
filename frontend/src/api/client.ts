@@ -266,6 +266,30 @@ export const apiClient = {
     });
   },
 
+  deleteAdminEntity(
+    entity: "departments" | "members" | "requirements" | "processes",
+    id: string
+  ) {
+    return apiRequest<{ deleted: boolean; id: string }>(
+      `/admin/${entity}/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  toggleHandoverTask(
+    handoverId: string,
+    taskId: string,
+    status: "Pending" | "In Progress" | "Blocked" | "Done"
+  ) {
+    return apiRequest<Handover>(
+      `/handovers/${encodeURIComponent(handoverId)}/tasks/${encodeURIComponent(taskId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }
+    );
+  },
+
   getReadiness(departmentId?: string) {
     const qs = departmentId
       ? `?departmentId=${encodeURIComponent(departmentId)}`

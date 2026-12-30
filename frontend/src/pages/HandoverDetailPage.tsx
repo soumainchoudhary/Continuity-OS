@@ -78,9 +78,29 @@ export function HandoverDetailPage({
     !isRecipient &&
     handover.status === "Acknowledged" &&
     !handover.coordinator_approved_at;
+  const canToggleTasks =
+    (isSender && handover.status === "Draft") ||
+    (isRecipient && handover.status === "Shared");
   const canRenew =
     (isSender || isRecipient) && handover.status === "Acknowledged";
   const canArchive = isSender && handover.status !== "Archived";
+
+  async function handleToggleTask(
+    taskId: string,
+    currentStatus: "Pending" | "In Progress" | "Blocked" | "Done"
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      const nextStatus = currentStatus === "Done" ? "Pending" : "Done";
+      await apiClient.toggleHandoverTask(handover.handover_id, taskId, nextStatus);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update task.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleAcknowledge() {
     setBusy(true);
@@ -338,7 +358,33 @@ export function HandoverDetailPage({
                 ) : (
                   handover.pending_tasks.map((t) => (
                     <li key={t.id} className="dept-row row-between">
-                      <strong>{t.title}</strong>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          cursor: canToggleTasks ? "pointer" : "default",
+                          width: "auto",
+                        }}
+                      >
+                        {canToggleTasks && (
+                          <input
+                            type="checkbox"
+                            style={{ width: "auto" }}
+                            checked={t.status === "Done"}
+                            disabled={busy}
+                            onChange={() => void handleToggleTask(t.id, t.status)}
+                          />
+                        )}
+                        <strong
+                          style={{
+                            textDecoration:
+                              t.status === "Done" ? "line-through" : "none",
+                          }}
+                        >
+                          {t.title}
+                        </strong>
+                      </label>
                       <span className="badge" data-status={t.status === "Done" ? "Acknowledged" : "Draft"}>
                         {t.status}
                       </span>

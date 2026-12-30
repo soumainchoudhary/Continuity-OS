@@ -352,6 +352,34 @@ export class MemoryDataStore implements ContinuityDataStore {
     return structuredClone(proc);
   }
 
+  async deleteDepartment(departmentId: string): Promise<void> {
+    const idx = this.departments.findIndex(
+      (d) => d.department_id === departmentId
+    );
+    if (idx < 0) throw new HttpError(404, "NOT_FOUND", "Department not found.");
+    this.departments.splice(idx, 1);
+  }
+
+  async deleteMember(memberId: string): Promise<void> {
+    const idx = this.members.findIndex((m) => m.member_id === memberId);
+    if (idx < 0) throw new HttpError(404, "NOT_FOUND", "Member not found.");
+    this.members.splice(idx, 1);
+  }
+
+  async deleteRequirement(requirementId: string): Promise<void> {
+    const idx = this.requirements.findIndex(
+      (r) => r.requirement_id === requirementId
+    );
+    if (idx < 0) throw new HttpError(404, "NOT_FOUND", "Requirement not found.");
+    this.requirements.splice(idx, 1);
+  }
+
+  async deleteProcess(processId: string): Promise<void> {
+    const idx = this.processes.findIndex((p) => p.process_id === processId);
+    if (idx < 0) throw new HttpError(404, "NOT_FOUND", "Process not found.");
+    this.processes.splice(idx, 1);
+  }
+
   async switchLocalPreset(presetId: WorkspacePresetId): Promise<{
     snapshot: SuccessionSnapshot;
     defaultMember: SuccessionMember;

@@ -28,12 +28,35 @@ export function ExitInterviewPanel({
   onSubmitTurn,
   onApproveSuggestions,
 }: ExitInterviewPanelProps) {
+  const storageKey = `continuityos.interview.${handoverId}`;
   const [questionPrompt, setQuestionPrompt] = useState(
     `How did your team execute ${category} workflows, and what decision boundaries must your successor follow?`
   );
   const [currentAnswer, setCurrentAnswer] = useState("");
-  const [history, setHistory] = useState<InterviewTurn[]>([]);
-  const [response, setResponse] = useState<AiExitInterviewResponse | null>(null);
+  const [history, setHistory] = useState<InterviewTurn[]>(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { history?: InterviewTurn[] };
+        if (Array.isArray(parsed.history)) return parsed.history;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
+  });
+  const [response, setResponse] = useState<AiExitInterviewResponse | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { response?: AiExitInterviewResponse | null };
+        if (parsed.response) return parsed.response;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  });
   const [selectedIndexes, setSelectedIndexes] = useState<number[]>([]);
   const [editedContents, setEditedContents] = useState<Record<number, string>>(
     {}
@@ -79,10 +102,21 @@ export function ExitInterviewPanel({
         initialEdits[idx] = item.content;
       });
       setEditedContents(initialEdits);
-      setHistory((prev) => [
-        ...prev,
-        { question: questionPrompt, answer: currentAnswer.trim() },
-      ]);
+      setHistory((prev) => {
+        const nextHistory = [
+          ...prev,
+          { question: questionPrompt, answer: currentAnswer.trim() },
+        ];
+        try {
+          sessionStorage.setItem(
+            storageKey,
+            JSON.stringify({ history: nextHistory, response: res })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        return nextHistory;
+      });
       if (res.nextQuestion) {
         setQuestionPrompt(res.nextQuestion);
       }

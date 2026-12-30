@@ -632,7 +632,77 @@ export async function handleApiRequest(
             `Unknown required_requirement_ids: ${badReqs.join(", ")}`
           );
         }
-        return json(200, await deps.store.upsertProcess(proc));
+        return finalize(json(200, await deps.store.upsertProcess(proc)));
+      }
+    }
+
+    const adminDeleteMatch = normalizedPath.match(
+      /^\/admin\/(departments|members|requirements|processes)\/([^/]+)$/
+    );
+    if (adminDeleteMatch && method === "DELETE") {
+      if (memberProfile.designation !== "coordinator") {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only workspace coordinators can modify organisation configuration."
+        );
+      }
+      const entity = adminDeleteMatch[1];
+      const entityId = decodeURIComponent(adminDeleteMatch[2]);
+      const snap = await deps.store.loadSuccessionSnapshot();
+
+      if (entity === "departments") {
+        if (
+          snap.members.some((m) => m.department_id === entityId) ||
+          snap.requirements.some((r) => r.department_id === entityId) ||
+          snap.processes.some((p) => p.department_id === entityId)
+        ) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "Remove members, requirements, and processes in this unit before deleting it."
+          );
+        }
+        await deps.store.deleteDepartment(entityId);
+        return finalize(json(200, { deleted: true, id: entityId }));
+      }
+
+      if (entity === "members") {
+        if (entityId === memberProfile.member_id) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "Coordinators cannot delete their own active member profile here."
+          );
+        }
+        if (snap.processes.some((p) => p.responsible_member_id === entityId)) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "Reassign operational processes owned by this member before deleting."
+          );
+        }
+        await deps.store.deleteMember(entityId);
+        return finalize(json(200, { deleted: true, id: entityId }));
+      }
+
+      if (entity === "requirements") {
+        if (
+          snap.processes.some((p) => p.required_requirement_ids.includes(entityId))
+        ) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "Unlink this requirement from operational processes before deleting."
+          );
+        }
+        await deps.store.deleteRequirement(entityId);
+        return finalize(json(200, { deleted: true, id: entityId }));
+      }
+
+      if (entity === "processes") {
+        await deps.store.deleteProcess(entityId);
+        return finalize(json(200, { deleted: true, id: entityId }));
       }
     }
 
@@ -812,6 +882,64 @@ export async function handleApiRequest(
         });
         return json(200, updated);
       }
+    }
+
+    // Per-Task Status Toggle (Sender while Draft, Recipient while Shared)
+    const taskToggleMatch = normalizedPath.match(
+      /^\/handovers\/([^/]+)\/tasks\/([^/]+)$/
+    );
+    if (taskToggleMatch && method === "PATCH") {
+      const handoverId = decodeURIComponent(taskToggleMatch[1]);
+      const taskId = decodeURIComponent(taskToggleMatch[2]);
+      const existing = await deps.store.getHandoverById(handoverId);
+      if (!existing) {
+        throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+      }
+      const isSenderDraft =
+        existing.status === "Draft" && existing.sender_user_id === caller.userId;
+      const isRecipientShared =
+        existing.status === "Shared" &&
+        existing.recipient_user_ids.includes(caller.userId);
+      if (!isSenderDraft && !isRecipientShared) {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only the sender (Draft) or assigned successor (Shared) can update task status."
+        );
+      }
+
+      const body = (req.body ?? {}) as { status?: unknown };
+      const validStatuses = new Set(["Pending", "In Progress", "Blocked", "Done"]);
+      if (typeof body.status !== "string" || !validStatuses.has(body.status)) {
+        throw new HttpError(
+          400,
+          "VALIDATION_ERROR",
+          "status must be Pending, In Progress, Blocked, or Done."
+        );
+      }
+
+      const taskExists = existing.pending_tasks.some((t) => t.id === taskId);
+      if (!taskExists) {
+        throw new HttpError(404, "NOT_FOUND", "Pending task not found.");
+      }
+
+      const nextTasks = existing.pending_tasks.map((t) =>
+        t.id === taskId
+          ? { ...t, status: body.status as Handover["pending_tasks"][number]["status"] }
+          : t
+      );
+      const updated = await deps.store.updateHandoverRecord(
+        handoverId,
+        { pending_tasks: nextTasks, updated_at: new Date().toISOString() },
+        existing.updated_at
+      );
+      await deps.store.recordActivityEvent({
+        handover_id: handoverId,
+        actor_user_id: caller.userId,
+        event_type: "updated",
+        minimal_event_metadata: { task_id: taskId, task_status: body.status },
+      });
+      return finalize(json(200, updated));
     }
 
     // Handover Actions

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { CognitoJwtVerifier } from "aws-jwt-verify";
 import type { ContinuityDataStore } from "../repositories/store";
 import {
@@ -7,6 +7,8 @@ import {
   type AuthenticatedUser,
   type SuccessionMember,
 } from "../types/domain";
+
+const EPHEMERAL_LOCAL_SECRET = randomBytes(32).toString("hex");
 
 interface LocalTokenPayload {
   userId: string;
@@ -22,8 +24,8 @@ export class AuthService {
   constructor(
     private readonly mode: AppMode,
     private readonly store: ContinuityDataStore,
-    private readonly localSecret: string = process.env.LOCAL_AUTH_SECRET ??
-      "local-dev-continuityos-secret",
+    private readonly localSecret: string = process.env.LOCAL_AUTH_SECRET ||
+      EPHEMERAL_LOCAL_SECRET,
     cognitoUserPoolId: string | undefined = process.env.COGNITO_USER_POOL_ID,
     cognitoClientId: string | undefined = process.env.COGNITO_CLIENT_ID
   ) {
