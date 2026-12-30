@@ -122,13 +122,9 @@ export function AppShell({
           </nav>
 
           <div className="side-footer">
-            <div style={{ display: "flex", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
-              <NavLink to="/terms" style={{ color: "rgba(255,255,255,0.65)", fontSize: "0.75rem" }}>
-                Terms
-              </NavLink>
-              <NavLink to="/privacy" style={{ color: "rgba(255,255,255,0.65)", fontSize: "0.75rem" }}>
-                Privacy &amp; Data
-              </NavLink>
+            <div className="side-legal-links">
+              <NavLink to="/terms">Terms</NavLink>
+              <NavLink to="/privacy">Privacy &amp; Data</NavLink>
             </div>
             <div className="tagline-note">
               People graduate.<br />Knowledge shouldn&apos;t.
