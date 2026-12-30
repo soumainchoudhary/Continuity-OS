@@ -587,6 +587,18 @@ export async function handleApiRequest(
         if (!snap.departments.some((d) => d.department_id === member.department_id)) {
           throw new HttpError(400, "VALIDATION_ERROR", "Unknown department_id.");
         }
+        const duplicateEmail = snap.members.find(
+          (m) =>
+            m.member_id !== member.member_id &&
+            m.email.toLowerCase() === member.email.toLowerCase()
+        );
+        if (duplicateEmail) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "A member with this email already exists in the workspace."
+          );
+        }
         if (deps.mode === "aws" && !member.cognito_sub && deps.cognito) {
           const provisionedSub = await deps.cognito.ensureUser(
             member.email,

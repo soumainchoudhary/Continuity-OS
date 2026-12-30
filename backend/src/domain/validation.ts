@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { detectBlockedSecrets } from "./aiValidation";
 import {
   HttpError,
@@ -63,17 +64,33 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
   const raw = payload as Record<string, unknown>;
   const errors: ValidationError[] = [];
 
-  if (raw.title !== undefined && typeof raw.title !== "string") {
-    errors.push({ field: "title", message: "title must be a string." });
+  if (raw.title !== undefined) {
+    if (typeof raw.title !== "string") {
+      errors.push({ field: "title", message: "title must be a string." });
+    } else if (raw.title.length > 200) {
+      errors.push({ field: "title", message: "title must be at most 200 characters." });
+    }
   }
-  if (raw.description !== undefined && typeof raw.description !== "string") {
-    errors.push({ field: "description", message: "description must be a string." });
+  if (raw.description !== undefined) {
+    if (typeof raw.description !== "string") {
+      errors.push({ field: "description", message: "description must be a string." });
+    } else if (raw.description.length > 1000) {
+      errors.push({ field: "description", message: "description must be at most 1000 characters." });
+    }
   }
-  if (raw.category !== undefined && typeof raw.category !== "string") {
-    errors.push({ field: "category", message: "category must be a string." });
+  if (raw.category !== undefined) {
+    if (typeof raw.category !== "string") {
+      errors.push({ field: "category", message: "category must be a string." });
+    } else if (raw.category.length > 120) {
+      errors.push({ field: "category", message: "category must be at most 120 characters." });
+    }
   }
-  if (raw.context !== undefined && typeof raw.context !== "string") {
-    errors.push({ field: "context", message: "context must be a string." });
+  if (raw.context !== undefined) {
+    if (typeof raw.context !== "string") {
+      errors.push({ field: "context", message: "context must be a string." });
+    } else if (raw.context.length > 32000) {
+      errors.push({ field: "context", message: "context must be at most 32000 characters." });
+    }
   }
 
   if (raw.recipient_user_ids !== undefined) {
@@ -106,26 +123,61 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
         field: "requirement_ids",
         message: "requirement_ids must be an array of non-empty requirement IDs.",
       });
+    } else if (raw.requirement_ids.length > 50) {
+      errors.push({
+        field: "requirement_ids",
+        message: "At most 50 requirement_ids are permitted per handover.",
+      });
     }
   }
 
-  if (raw.completed_work !== undefined && !isStringArray(raw.completed_work)) {
-    errors.push({
-      field: "completed_work",
-      message: "completed_work must be an array of strings.",
-    });
+  if (raw.completed_work !== undefined) {
+    if (!isStringArray(raw.completed_work)) {
+      errors.push({
+        field: "completed_work",
+        message: "completed_work must be an array of strings.",
+      });
+    } else if (
+      raw.completed_work.length > 50 ||
+      raw.completed_work.some((s) => s.length > 1000)
+    ) {
+      errors.push({
+        field: "completed_work",
+        message: "completed_work allows at most 50 items of up to 1000 characters each.",
+      });
+    }
   }
-  if (raw.blockers !== undefined && !isStringArray(raw.blockers)) {
-    errors.push({
-      field: "blockers",
-      message: "blockers must be an array of strings.",
-    });
+  if (raw.blockers !== undefined) {
+    if (!isStringArray(raw.blockers)) {
+      errors.push({
+        field: "blockers",
+        message: "blockers must be an array of strings.",
+      });
+    } else if (
+      raw.blockers.length > 50 ||
+      raw.blockers.some((s) => s.length > 1000)
+    ) {
+      errors.push({
+        field: "blockers",
+        message: "blockers allows at most 50 items of up to 1000 characters each.",
+      });
+    }
   }
-  if (raw.decisions !== undefined && !isStringArray(raw.decisions)) {
-    errors.push({
-      field: "decisions",
-      message: "decisions must be an array of strings.",
-    });
+  if (raw.decisions !== undefined) {
+    if (!isStringArray(raw.decisions)) {
+      errors.push({
+        field: "decisions",
+        message: "decisions must be an array of strings.",
+      });
+    } else if (
+      raw.decisions.length > 50 ||
+      raw.decisions.some((s) => s.length > 1000)
+    ) {
+      errors.push({
+        field: "decisions",
+        message: "decisions allows at most 50 items of up to 1000 characters each.",
+      });
+    }
   }
   if (
     raw.priority !== undefined &&
@@ -142,6 +194,11 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
         field: "pending_tasks",
         message: "pending_tasks must be an array.",
       });
+    } else if (raw.pending_tasks.length > 50) {
+      errors.push({
+        field: "pending_tasks",
+        message: "pending_tasks allows at most 50 items.",
+      });
     } else {
       for (const t of raw.pending_tasks) {
         if (
@@ -149,13 +206,17 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
           t === null ||
           typeof (t as { title?: unknown }).title !== "string" ||
           !(t as { title: string }).title.trim() ||
+          (t as { title: string }).title.length > 200 ||
+          ((t as { description?: unknown }).description !== undefined &&
+            (typeof (t as { description?: unknown }).description !== "string" ||
+              (t as { description: string }).description.length > 1000)) ||
           ((t as { status?: unknown }).status !== undefined &&
             (typeof (t as { status?: unknown }).status !== "string" ||
               !VALID_TASK_STATUSES.has((t as { status: string }).status)))
         ) {
           errors.push({
             field: "pending_tasks",
-            message: "Each pending task must have a non-empty title and valid status.",
+            message: "Each pending task must have a non-empty title (<=200 chars), description (<=1000 chars), and valid status.",
           });
           break;
         }
@@ -168,18 +229,25 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
         field: "references",
         message: "references must be an array.",
       });
+    } else if (raw.references.length > 30) {
+      errors.push({
+        field: "references",
+        message: "references allows at most 30 links.",
+      });
     } else {
       for (const r of raw.references) {
         if (
           typeof r !== "object" ||
           r === null ||
           typeof (r as { label?: unknown }).label !== "string" ||
+          (r as { label: string }).label.length > 120 ||
           typeof (r as { url?: unknown }).url !== "string" ||
+          (r as { url: string }).url.length > 2000 ||
           !isSafeReferenceUrl((r as { url: string }).url)
         ) {
           errors.push({
             field: "references",
-            message: "Each reference link must use a valid http:// or https:// URL.",
+            message: "Each reference link must have a label (<=120 chars) and valid http:// or https:// URL (<=2000 chars).",
           });
           break;
         }
@@ -436,10 +504,17 @@ export function validateMemberInput(
       "name, email, role_title, and department_id are required."
     );
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "A valid email address is required."
+    );
+  }
   const member_id =
     typeof raw.member_id === "string" && raw.member_id.trim()
       ? raw.member_id.trim()
-      : slugId("member", name);
+      : `${slugId("member", name)}-${randomUUID().slice(0, 6)}`;
   return {
     member_id,
     organisation_id: organisationId,

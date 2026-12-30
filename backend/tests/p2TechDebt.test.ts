@@ -167,3 +167,97 @@ test("P2 coordinator delete protects referenced units/self and deletes unreferen
   assert.equal(deleted.statusCode, 200);
   assert.equal((deleted.body as { deleted: boolean }).deleted, true);
 });
+
+test("Critical blockers: duplicate member names get unique IDs, duplicate emails return 409, and oversized handovers are rejected", async () => {
+  const store = new MemoryDataStore({ presetId: "aster-society" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: false,
+    store,
+  });
+
+  const noorLogin = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/auth/local-login",
+      query: {},
+      headers: {},
+      body: { memberId: "aster-noor" },
+    },
+    deps
+  );
+  const noorToken = (noorLogin.body as { token: string }).token;
+
+  const firstAlex = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/admin/members",
+      query: {},
+      headers: { authorization: `Bearer ${noorToken}` },
+      body: {
+        name: "Alex Smith",
+        email: "alex1@aster.org",
+        role_title: "Lead",
+        designation: "incoming",
+        department_id: "sponsorship",
+      },
+    },
+    deps
+  );
+  assert.equal(firstAlex.statusCode, 200);
+
+  const secondAlex = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/admin/members",
+      query: {},
+      headers: { authorization: `Bearer ${noorToken}` },
+      body: {
+        name: "Alex Smith",
+        email: "alex2@aster.org",
+        role_title: "Lead",
+        designation: "incoming",
+        department_id: "sponsorship",
+      },
+    },
+    deps
+  );
+  assert.equal(secondAlex.statusCode, 200);
+  assert.notEqual(
+    (firstAlex.body as { member_id: string }).member_id,
+    (secondAlex.body as { member_id: string }).member_id
+  );
+
+  const dupEmail = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/admin/members",
+      query: {},
+      headers: { authorization: `Bearer ${noorToken}` },
+      body: {
+        name: "Another Person",
+        email: "ALEX1@aster.org",
+        role_title: "Lead",
+        designation: "incoming",
+        department_id: "sponsorship",
+      },
+    },
+    deps
+  );
+  assert.equal(dupEmail.statusCode, 409);
+
+  const oversizedContext = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers",
+      query: {},
+      headers: { authorization: `Bearer ${noorToken}` },
+      body: {
+        title: "Too large",
+        context: "x".repeat(32001),
+      },
+    },
+    deps
+  );
+  assert.equal(oversizedContext.statusCode, 400);
+});
