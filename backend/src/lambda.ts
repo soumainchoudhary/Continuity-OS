@@ -45,6 +45,7 @@ export async function handler(
     }
   )?.authorizer;
 
+  const requestId = event.requestContext.requestId || undefined;
   const res = await handleApiRequest(
     {
       method: event.requestContext.http.method,
@@ -52,6 +53,7 @@ export async function handler(
       query: event.queryStringParameters ?? {},
       headers: event.headers ?? {},
       body: parsedBody,
+      requestId,
       gatewayClaims: authorizer?.jwt?.claims,
     },
     deps

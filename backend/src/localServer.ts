@@ -78,6 +78,7 @@ const server = createServer(async (req, res) => {
       query,
       headers,
       body: parsedBody,
+      requestId: headers["x-request-id"],
     },
     deps
   );

@@ -43,14 +43,21 @@ export interface BedrockClientLike {
 
 export class BedrockAiService {
   private readonly client: BedrockClientLike | null;
+  private failureCount = 0;
+  private circuitOpenUntil = 0;
+  private readonly maxRetries: number;
+  private readonly circuitThreshold = 3;
+  private readonly circuitCooldownMs = 30_000;
 
   constructor(
     private readonly bedrockEnabled: boolean = process.env.BEDROCK_ENABLED === "true",
     private readonly modelId: string = process.env.BEDROCK_MODEL_ID ||
       "anthropic.claude-3-haiku-20240307-v1:0",
     private readonly timeoutMs: number = 12000,
-    customClient?: BedrockClientLike
+    customClient?: BedrockClientLike,
+    maxRetries: number = 2
   ) {
+    this.maxRetries = maxRetries;
     if (customClient) {
       this.client = customClient;
     } else if (this.bedrockEnabled) {
@@ -180,6 +187,13 @@ export class BedrockAiService {
     if (!this.client) {
       throw new HttpError(503, "AI_UNAVAILABLE", "Bedrock client not configured.");
     }
+    if (Date.now() < this.circuitOpenUntil) {
+      throw new HttpError(
+        503,
+        "AI_CIRCUIT_OPEN",
+        "AI provider temporarily paused after repeated failures. Continue manually."
+      );
+    }
 
     const command = new ConverseCommand({
       modelId: this.modelId,
@@ -189,13 +203,36 @@ export class BedrockAiService {
     });
 
     let text = "";
-    try {
-      const response = await this.client.send(command, {
-        abortSignal: AbortSignal.timeout(this.timeoutMs),
-      });
-      text = response.output?.message?.content?.[0]?.text ?? "";
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Bedrock error";
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      try {
+        const response = await this.client.send(command, {
+          abortSignal: AbortSignal.timeout(this.timeoutMs),
+        });
+        text = response.output?.message?.content?.[0]?.text ?? "";
+        this.failureCount = 0;
+        this.circuitOpenUntil = 0;
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        const name = (err as { name?: string })?.name ?? "";
+        const isValidation = name === "ValidationException" || name === "AccessDeniedException";
+        if (isValidation || attempt === this.maxRetries) {
+          break;
+        }
+        const baseDelay = Math.min(250 * 2 ** attempt, 1500);
+        const jitter = Math.floor(Math.random() * 100);
+        await new Promise((resolve) => setTimeout(resolve, baseDelay + jitter));
+      }
+    }
+
+    if (lastErr !== null) {
+      this.failureCount += 1;
+      if (this.failureCount >= this.circuitThreshold) {
+        this.circuitOpenUntil = Date.now() + this.circuitCooldownMs;
+      }
+      const msg = lastErr instanceof Error ? lastErr.message : "Bedrock error";
       throw new HttpError(
         503,
         "AI_UNAVAILABLE",

@@ -24,6 +24,7 @@ import {
   validateRequirementInput,
   validateSimulationRequest,
 } from "../domain/validation";
+import { emitStructuredLog } from "../observability/logger";
 import type { MemoryDataStore } from "../repositories/memoryStore";
 import { buildWorkspacePreset } from "../repositories/presets";
 import type { ContinuityDataStore } from "../repositories/store";
@@ -50,6 +51,7 @@ export interface ApiRequest {
   query: Record<string, string | undefined>;
   headers: Record<string, string | undefined>;
   body: unknown;
+  requestId?: string;
   gatewayClaims?: Record<string, unknown>;
 }
 
@@ -99,16 +101,48 @@ function getHeader(
   return undefined;
 }
 
-function json(statusCode: number, body: unknown): ApiResponse {
+function json(
+  statusCode: number,
+  body: unknown,
+  extraHeaders?: Record<string, string>
+): ApiResponse {
   return {
     statusCode,
     headers: {
       "content-type": "application/json",
       "x-content-type-options": "nosniff",
       "cache-control": "no-store",
+      ...extraHeaders,
     },
     body,
   };
+}
+
+function paginateItems<T>(
+  items: T[],
+  limitParam?: string,
+  cursorParam?: string
+): { page: T[]; headers: Record<string, string> } {
+  const headers: Record<string, string> = {
+    "x-total-count": String(items.length),
+  };
+  if (!limitParam) {
+    return { page: items, headers };
+  }
+  const parsedLimit = Number(limitParam);
+  const limit = Number.isFinite(parsedLimit)
+    ? Math.max(1, Math.min(200, Math.floor(parsedLimit)))
+    : 50;
+  const parsedCursor = cursorParam ? Number(cursorParam) : 0;
+  const offset =
+    Number.isFinite(parsedCursor) && parsedCursor >= 0
+      ? Math.floor(parsedCursor)
+      : 0;
+  const page = items.slice(offset, offset + limit);
+  if (offset + limit < items.length) {
+    headers["x-next-cursor"] = String(offset + limit);
+  }
+  return { page, headers };
 }
 
 async function assertKnownOrganisationFields(
@@ -163,23 +197,73 @@ export async function handleApiRequest(
   req: ApiRequest,
   deps: ApiDependencies
 ): Promise<ApiResponse> {
+  const startedAt = Date.now();
+  const requestId = req.requestId || getHeader(req.headers, "x-request-id") || randomUUID();
   const method = req.method.toUpperCase();
   const pathOnly = req.path.split("?")[0] ?? "/";
   const normalizedPath =
     pathOnly.replace(/^\/api(?=\/|$)/, "").replace(/\/+$/, "") || "/";
 
+  const finalize = (res: ApiResponse): ApiResponse => {
+    const mergedHeaders = {
+      ...(res.headers ?? {}),
+      "x-request-id": requestId,
+    };
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LOG_REQUESTS === "true") {
+      emitStructuredLog(res.statusCode >= 500 ? "error" : "info", "api_request", {
+        requestId,
+        method,
+        path: normalizedPath,
+        statusCode: res.statusCode,
+        durationMs: Date.now() - startedAt,
+      });
+    }
+    return { ...res, headers: mergedHeaders };
+  };
+
   try {
     if (method === "OPTIONS") {
-      return { statusCode: 204, body: null };
+      return finalize({ statusCode: 204, body: null });
     }
 
     if (method === "GET" && normalizedPath === "/health") {
-      return json(200, {
-        status: "ok",
-        mode: deps.mode,
-        bedrockEnabled: deps.bedrockEnabled,
-        timestamp: new Date().toISOString(),
-      });
+      return finalize(
+        json(200, {
+          status: "ok",
+          mode: deps.mode,
+          bedrockEnabled: deps.bedrockEnabled,
+          timestamp: new Date().toISOString(),
+        })
+      );
+    }
+
+    if (method === "GET" && normalizedPath === "/ready") {
+      try {
+        const [meta, members] = await Promise.all([
+          deps.store.getWorkspaceMeta(),
+          deps.store.listMembers(),
+        ]);
+        return finalize(
+          json(200, {
+            status: "ready",
+            mode: deps.mode,
+            organisation_id: meta.organisation_id,
+            member_count: members.length,
+            timestamp: new Date().toISOString(),
+          })
+        );
+      } catch (err) {
+        emitStructuredLog("error", "readiness_check_failed", {
+          requestId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return finalize(
+          json(503, {
+            error: "NOT_READY",
+            message: "Datastore readiness check failed.",
+          })
+        );
+      }
     }
 
     if (method === "GET" && normalizedPath === "/auth/local-accounts") {
@@ -371,15 +455,25 @@ export async function handleApiRequest(
         if (m.cognito_sub) memberById.set(m.cognito_sub, m.name);
       }
 
-      const attachmentAndActivity = await Promise.all(
-        snapshot.handovers.map(async (h) => ({
-          id: h.handover_id,
-          count: (await deps.store.listAttachmentsByHandover(h.handover_id)).filter(
-            (a) => a.status === "Committed"
-          ).length,
-          events: await deps.store.listActivityByHandover(h.handover_id),
-        }))
-      );
+      const attachmentAndActivity: Array<{
+        id: string;
+        count: number;
+        events: Awaited<ReturnType<typeof deps.store.listActivityByHandover>>;
+      }> = [];
+      const BATCH_SIZE = 10;
+      for (let i = 0; i < snapshot.handovers.length; i += BATCH_SIZE) {
+        const chunk = snapshot.handovers.slice(i, i + BATCH_SIZE);
+        const batchResults = await Promise.all(
+          chunk.map(async (h) => ({
+            id: h.handover_id,
+            count: (await deps.store.listAttachmentsByHandover(h.handover_id)).filter(
+              (a) => a.status === "Committed"
+            ).length,
+            events: await deps.store.listActivityByHandover(h.handover_id),
+          }))
+        );
+        attachmentAndActivity.push(...batchResults);
+      }
       const countMap = new Map(attachmentAndActivity.map((c) => [c.id, c.count]));
       const allEvents = attachmentAndActivity
         .flatMap((c) => c.events)
@@ -581,18 +675,21 @@ export async function handleApiRequest(
             );
           }
           const acked = await deps.store.listHandoversByStatus("Acknowledged");
-          return json(
-            200,
-            acked.sort(
-              (a, b) =>
-                Number(Boolean(a.coordinator_approved_at)) -
-                Number(Boolean(b.coordinator_approved_at))
-            )
+          const sorted = acked.sort(
+            (a, b) =>
+              Number(Boolean(a.coordinator_approved_at)) -
+              Number(Boolean(b.coordinator_approved_at))
           );
+          const { page, headers } = paginateItems(
+            sorted,
+            req.query.limit,
+            req.query.cursor
+          );
+          return finalize(json(200, page, headers));
         }
 
         if (role === "incoming") {
-          if (status === "Draft") return json(200, []);
+          if (status === "Draft") return finalize(json(200, []));
           const statusesToLoad: HandoverStatus[] = status
             ? [status]
             : ["Shared", "Acknowledged"];
@@ -607,18 +704,24 @@ export async function handleApiRequest(
               }
             }
           }
-          return json(
-            200,
-            Array.from(merged.values()).sort((a, b) =>
-              b.updated_at.localeCompare(a.updated_at)
-            )
+          const sorted = Array.from(merged.values()).sort((a, b) =>
+            b.updated_at.localeCompare(a.updated_at)
           );
+          const { page, headers } = paginateItems(
+            sorted,
+            req.query.limit,
+            req.query.cursor
+          );
+          return finalize(json(200, page, headers));
         }
 
-        return json(
-          200,
-          await deps.store.listHandoversBySender(caller.userId, status)
+        const outgoing = await deps.store.listHandoversBySender(caller.userId, status);
+        const { page, headers } = paginateItems(
+          outgoing,
+          req.query.limit,
+          req.query.cursor
         );
+        return finalize(json(200, page, headers));
       }
 
       if (method === "POST") {
@@ -983,22 +1086,33 @@ export async function handleApiRequest(
       };
     }
 
-    return json(404, {
-      error: "NOT_FOUND",
-      message: "Requested API route was not found.",
-    });
+    return finalize(
+      json(404, {
+        error: "NOT_FOUND",
+        message: "Requested API route was not found.",
+      })
+    );
   } catch (err: unknown) {
     if (err instanceof HttpError) {
-      return json(err.statusCode, {
-        error: err.code,
-        message: err.message,
-        ...(err.details ? { details: err.details } : {}),
-      });
+      return finalize(
+        json(err.statusCode, {
+          error: err.code,
+          message: err.message,
+          ...(err.details ? { details: err.details } : {}),
+        })
+      );
     }
-    console.error("[ContinuityOS API Error]", err);
-    return json(500, {
-      error: "INTERNAL_ERROR",
-      message: "An unexpected internal error occurred.",
+    emitStructuredLog("error", "api_unhandled_error", {
+      requestId,
+      method,
+      path: normalizedPath,
+      error: err instanceof Error ? err.message : String(err),
     });
+    return finalize(
+      json(500, {
+        error: "INTERNAL_ERROR",
+        message: "An unexpected internal error occurred.",
+      })
+    );
   }
 }

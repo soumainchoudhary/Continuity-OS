@@ -48,6 +48,7 @@ Globals:
     Runtime: nodejs22.x
     Timeout: 20
     MemorySize: 256
+    Tracing: Active
     LoggingConfig:
       LogGroup: !Ref FunctionLogs
     Tags:
@@ -346,6 +347,14 @@ Resources:
             Method: GET
             Auth:
               Authorizer: NONE
+        ReadyCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /ready
+            Method: GET
+            Auth:
+              Authorizer: NONE
         ApiGet:
           Type: HttpApi
           Properties:
@@ -370,6 +379,22 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /{proxy+}
             Method: DELETE
+
+  ContinuityOSApiErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ContinuityOS API Lambda 5xx / execution errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ContinuityOSApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
 
 Outputs:
   ApiUrl:
