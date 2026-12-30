@@ -301,6 +301,11 @@ Resources:
     Properties:
       CodeUri: ../backend/
       Handler: dist/lambda.handler
+      AutoPublishAlias: live
+      DeploymentPreference:
+        Type: Canary10Percent5Minutes
+        Alarms:
+          - !Ref ContinuityOSApiErrorAlarm
       Policies:
         - Statement:
             - Effect: Allow

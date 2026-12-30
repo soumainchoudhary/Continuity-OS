@@ -221,20 +221,18 @@ export async function handleApiRequest(
     return { ...res, headers: mergedHeaders };
   };
 
-  try {
+  const routeRequest = async (): Promise<ApiResponse> => {
     if (method === "OPTIONS") {
-      return finalize({ statusCode: 204, body: null });
+      return { statusCode: 204, body: null };
     }
 
     if (method === "GET" && normalizedPath === "/health") {
-      return finalize(
-        json(200, {
-          status: "ok",
-          mode: deps.mode,
-          bedrockEnabled: deps.bedrockEnabled,
-          timestamp: new Date().toISOString(),
-        })
-      );
+      return json(200, {
+        status: "ok",
+        mode: deps.mode,
+        bedrockEnabled: deps.bedrockEnabled,
+        timestamp: new Date().toISOString(),
+      });
     }
 
     if (method === "GET" && normalizedPath === "/ready") {
@@ -243,26 +241,22 @@ export async function handleApiRequest(
           deps.store.getWorkspaceMeta(),
           deps.store.listMembers(),
         ]);
-        return finalize(
-          json(200, {
-            status: "ready",
-            mode: deps.mode,
-            organisation_id: meta.organisation_id,
-            member_count: members.length,
-            timestamp: new Date().toISOString(),
-          })
-        );
+        return json(200, {
+          status: "ready",
+          mode: deps.mode,
+          organisation_id: meta.organisation_id,
+          member_count: members.length,
+          timestamp: new Date().toISOString(),
+        });
       } catch (err) {
         emitStructuredLog("error", "readiness_check_failed", {
           requestId,
           error: err instanceof Error ? err.message : String(err),
         });
-        return finalize(
-          json(503, {
-            error: "NOT_READY",
-            message: "Datastore readiness check failed.",
-          })
-        );
+        return json(503, {
+          error: "NOT_READY",
+          message: "Datastore readiness check failed.",
+        });
       }
     }
 
@@ -527,13 +521,25 @@ export async function handleApiRequest(
 
     // GDPR / CCPA Self-Service Data Export & Erasure
     if (method === "GET" && normalizedPath === "/privacy/export") {
-      const [outgoing, incoming] = await Promise.all([
-        deps.store.listHandoversBySender(caller.userId),
-        deps.store.listHandoversByRecipient(caller.userId),
-      ]);
+      const idVariants = Array.from(
+        new Set([caller.userId, memberProfile.member_id])
+      );
+      const outgoingLists = await Promise.all(
+        idVariants.map((id) => deps.store.listHandoversBySender(id))
+      );
+      const incomingLists = await Promise.all(
+        idVariants.flatMap((id) =>
+          (["Shared", "Acknowledged", "Archived"] as const).map((st) =>
+            deps.store.listHandoversByRecipient(id, st)
+          )
+        )
+      );
       const handovers = Array.from(
         new Map(
-          [...outgoing, ...incoming].map((h) => [h.handover_id, h])
+          [...outgoingLists.flat(), ...incomingLists.flat()].map((h) => [
+            h.handover_id,
+            h,
+          ])
         ).values()
       );
       return json(200, {
@@ -1226,12 +1232,14 @@ export async function handleApiRequest(
       };
     }
 
-    return finalize(
-      json(404, {
-        error: "NOT_FOUND",
-        message: "Requested API route was not found.",
-      })
-    );
+    return json(404, {
+      error: "NOT_FOUND",
+      message: "Requested API route was not found.",
+    });
+  };
+
+  try {
+    return finalize(await routeRequest());
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       return finalize(

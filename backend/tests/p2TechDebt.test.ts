@@ -261,3 +261,65 @@ test("Critical blockers: duplicate member names get unique IDs, duplicate emails
   );
   assert.equal(oversizedContext.statusCode, 400);
 });
+
+test("High-priority fixes: all routes return x-request-id and DSAR export includes Acknowledged/Archived incoming handovers", async () => {
+  const store = new MemoryDataStore({ presetId: "aster-society" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: false,
+    store,
+  });
+
+  const kaiLogin = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/auth/local-login",
+      query: {},
+      headers: { "x-request-id": "req-high-1" },
+      body: { memberId: "aster-kai" },
+    },
+    deps
+  );
+  assert.equal(kaiLogin.headers?.["x-request-id"], "req-high-1");
+  const kaiToken = (kaiLogin.body as { token: string }).token;
+
+  const readinessRes = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/readiness",
+      query: {},
+      headers: {
+        authorization: `Bearer ${kaiToken}`,
+        "x-request-id": "req-high-2",
+      },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(readinessRes.statusCode, 200);
+  assert.equal(readinessRes.headers?.["x-request-id"], "req-high-2");
+
+  // aster-approvals is Acknowledged with recipient aster-kai
+  const exportRes = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/privacy/export",
+      query: {},
+      headers: {
+        authorization: `Bearer ${kaiToken}`,
+        "x-request-id": "req-high-3",
+      },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(exportRes.statusCode, 200);
+  assert.equal(exportRes.headers?.["x-request-id"], "req-high-3");
+  const handovers = (
+    exportRes.body as { handovers: Array<{ handover_id: string }> }
+  ).handovers;
+  assert.ok(
+    handovers.some((h) => h.handover_id === "aster-approvals"),
+    "Expected Acknowledged incoming handover in DSAR export"
+  );
+});

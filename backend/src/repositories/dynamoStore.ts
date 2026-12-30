@@ -26,11 +26,6 @@ import {
 import {
   ORGANISATION_ID,
   ORGANISATION_NAME,
-  SEED_DEPARTMENTS,
-  SEED_HANDOVERS,
-  SEED_MEMBERS,
-  SEED_PROCESSES,
-  SEED_REQUIREMENTS,
 } from "./fixtures";
 import { buildWorkspacePreset } from "./presets";
 import {

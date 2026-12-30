@@ -66,60 +66,67 @@ export function DashboardPage({
   }
 
   async function handleExportAudit(format: "json" | "csv" = "csv") {
-    const audit = await apiClient.getAuditExport();
-    let content: string;
-    let mime: string;
-    if (format === "csv") {
-      const esc = (v: unknown) => {
-        const raw = String(v ?? "");
-        const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-        return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-      };
-      const lines = [
-        [
-          "Requirement ID",
-          "Requirement",
-          "Department",
-          "Weight",
-          "Critical",
-          "SLA Days",
-          "Status",
-          "Last Acknowledged",
-          "Expires At",
-          "Stale",
-          "Handover ID",
-        ].join(","),
-        ...audit.requirements.map((r) =>
+    setError(null);
+    try {
+      const audit = await apiClient.getAuditExport();
+      let content: string;
+      let mime: string;
+      if (format === "csv") {
+        const esc = (v: unknown) => {
+          const raw = String(v ?? "");
+          const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+          return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+        };
+        const lines = [
           [
-            r.requirement_id,
-            r.title,
-            r.department_name,
-            r.weight,
-            r.critical,
-            r.review_interval_days ?? "",
-            r.status,
-            r.last_acknowledged_at ?? "",
-            r.expires_at ?? "",
-            r.is_stale,
-            r.resolved_handover_id ?? "",
-          ]
-            .map(esc)
-            .join(",")
-        ),
-      ];
-      content = lines.join("\n");
-      mime = "text/csv;charset=utf-8";
-    } else {
-      content = JSON.stringify(audit, null, 2);
-      mime = "application/json";
+            "Requirement ID",
+            "Requirement",
+            "Department",
+            "Weight",
+            "Critical",
+            "SLA Days",
+            "Status",
+            "Last Acknowledged",
+            "Expires At",
+            "Stale",
+            "Handover ID",
+          ].join(","),
+          ...audit.requirements.map((r) =>
+            [
+              r.requirement_id,
+              r.title,
+              r.department_name,
+              r.weight,
+              r.critical,
+              r.review_interval_days ?? "",
+              r.status,
+              r.last_acknowledged_at ?? "",
+              r.expires_at ?? "",
+              r.is_stale,
+              r.resolved_handover_id ?? "",
+            ]
+              .map(esc)
+              .join(",")
+          ),
+        ];
+        content = lines.join("\n");
+        mime = "text/csv;charset=utf-8";
+      } else {
+        content = JSON.stringify(audit, null, 2);
+        mime = "application/json";
+      }
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${audit.organisation_id}-audit-${audit.generated_at.slice(0, 10)}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to export audit report."
+      );
     }
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${audit.organisation_id}-audit-${audit.generated_at.slice(0, 10)}.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
