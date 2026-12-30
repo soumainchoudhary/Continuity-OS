@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { detectBlockedSecrets } from "../domain/aiValidation";
 import { validateAttachmentRequest, MAX_ATTACHMENT_BYTES } from "../domain/validation";
 import type { MemoryDataStore } from "../repositories/memoryStore";
 import type { ContinuityDataStore } from "../repositories/store";
@@ -129,6 +131,37 @@ export class AttachmentService {
           );
         }
         s3VersionId = head.VersionId;
+        const textMimeTypes = new Set([
+          "text/plain",
+          "text/markdown",
+          "text/csv",
+          "application/json",
+        ]);
+        if (textMimeTypes.has(attachment.content_type.toLowerCase())) {
+          const obj = await this.s3.send(
+            new GetObjectCommand({
+              Bucket: this.bucketName,
+              Key: attachment.s3_object_key,
+            })
+          );
+          const textBody = obj.Body ? await obj.Body.transformToString("utf8") : "";
+          const secretHits = detectBlockedSecrets([textBody]);
+          if (secretHits.length > 0) {
+            await this.s3
+              .send(
+                new DeleteObjectCommand({
+                  Bucket: this.bucketName,
+                  Key: attachment.s3_object_key,
+                })
+              )
+              .catch(() => undefined);
+            throw new HttpError(
+              400,
+              "SECRET_DETECTED",
+              `Blocked secret content in attachment (${secretHits.join(", ")}).`
+            );
+          }
+        }
       } catch (err) {
         if (err instanceof HttpError) throw err;
         throw new HttpError(

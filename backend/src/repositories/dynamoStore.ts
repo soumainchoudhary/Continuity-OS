@@ -5,7 +5,6 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
-  ScanCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import {
@@ -122,24 +121,21 @@ export class DynamoDataStore implements ContinuityDataStore {
     status?: HandoverStatus
   ): Promise<Handover[]> {
     const { handoversTable } = getTables();
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: handoversTable,
-        IndexName: "SenderIndex",
-        KeyConditionExpression: "sender_user_id = :sender",
-        ExpressionAttributeValues: {
-          ":sender": senderUserId,
-          ...(status ? { ":status": status } : {}),
-        },
-        ...(status
-          ? {
-              FilterExpression: "#st = :status",
-              ExpressionAttributeNames: { "#st": "status" },
-            }
-          : {}),
-      })
-    );
-    return (res.Items as Handover[] | undefined) ?? [];
+    return this.queryAllPages<Handover>({
+      TableName: handoversTable,
+      IndexName: "SenderIndex",
+      KeyConditionExpression: "sender_user_id = :sender",
+      ExpressionAttributeValues: {
+        ":sender": senderUserId,
+        ...(status ? { ":status": status } : {}),
+      },
+      ...(status
+        ? {
+            FilterExpression: "#st = :status",
+            ExpressionAttributeNames: { "#st": "status" },
+          }
+        : {}),
+    });
   }
 
   async listHandoversByRecipient(
@@ -147,40 +143,31 @@ export class DynamoDataStore implements ContinuityDataStore {
     status?: HandoverStatus
   ): Promise<Handover[]> {
     const { handoversTable } = getTables();
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: handoversTable,
-        IndexName: "StatusIndex",
-        KeyConditionExpression: "#st = :status",
-        FilterExpression: "contains(recipient_user_ids, :recipient)",
-        ExpressionAttributeNames: { "#st": "status" },
-        ExpressionAttributeValues: {
-          ":status": status ?? "Shared",
-          ":recipient": recipientUserId,
-        },
-      })
-    );
-    return (res.Items as Handover[] | undefined) ?? [];
+    return this.queryAllPages<Handover>({
+      TableName: handoversTable,
+      IndexName: "StatusIndex",
+      KeyConditionExpression: "#st = :status",
+      FilterExpression: "contains(recipient_user_ids, :recipient)",
+      ExpressionAttributeNames: { "#st": "status" },
+      ExpressionAttributeValues: {
+        ":status": status ?? "Shared",
+        ":recipient": recipientUserId,
+      },
+    });
   }
 
   async listHandoversByStatus(status: HandoverStatus): Promise<Handover[]> {
     const { handoversTable } = getTables();
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: handoversTable,
-        IndexName: "StatusIndex",
-        KeyConditionExpression: "#st = :status",
-        ExpressionAttributeNames: { "#st": "status" },
-        ExpressionAttributeValues: { ":status": status },
-      })
-    );
+    const items = await this.queryAllPages<Handover>({
+      TableName: handoversTable,
+      IndexName: "StatusIndex",
+      KeyConditionExpression: "#st = :status",
+      ExpressionAttributeNames: { "#st": "status" },
+      ExpressionAttributeValues: { ":status": status },
+    });
     const members = await this.listMembers();
     const { organisation_id } = getOrgMetaFromEnv();
-    return filterHandoversForOrganisation(
-      (res.Items as Handover[] | undefined) ?? [],
-      members,
-      organisation_id
-    );
+    return filterHandoversForOrganisation(items, members, organisation_id);
   }
 
   async putHandover(handover: Handover): Promise<void> {
@@ -272,14 +259,11 @@ export class DynamoDataStore implements ContinuityDataStore {
 
   async listAttachmentsByHandover(handoverId: string): Promise<Attachment[]> {
     const { attachmentsTable } = getTables();
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: attachmentsTable,
-        KeyConditionExpression: "handover_id = :hid",
-        ExpressionAttributeValues: { ":hid": handoverId },
-      })
-    );
-    return (res.Items as Attachment[] | undefined) ?? [];
+    return this.queryAllPages<Attachment>({
+      TableName: attachmentsTable,
+      KeyConditionExpression: "handover_id = :hid",
+      ExpressionAttributeValues: { ":hid": handoverId },
+    });
   }
 
   async recordActivityEvent(
@@ -302,15 +286,12 @@ export class DynamoDataStore implements ContinuityDataStore {
 
   async listActivityByHandover(handoverId: string): Promise<ActivityEvent[]> {
     const { activityTable } = getTables();
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: activityTable,
-        KeyConditionExpression: "handover_id = :hid",
-        ExpressionAttributeValues: { ":hid": handoverId },
-        ScanIndexForward: true,
-      })
-    );
-    return (res.Items as ActivityEvent[] | undefined) ?? [];
+    return this.queryAllPages<ActivityEvent>({
+      TableName: activityTable,
+      KeyConditionExpression: "handover_id = :hid",
+      ExpressionAttributeValues: { ":hid": handoverId },
+      ScanIndexForward: true,
+    });
   }
 
   async loadSuccessionSnapshot(
@@ -343,15 +324,15 @@ export class DynamoDataStore implements ContinuityDataStore {
       .filter((i) => String(i.SK).startsWith("PROC#"))
       .map((i) => i as unknown as OperationalProcess);
 
-    const handoversRes = await this.doc.send(
-      new ScanCommand({
-        TableName: handoversTable,
-        ProjectionExpression:
-          "handover_id, #st, sender_user_id, recipient_user_ids, acknowledged_at, coordinator_approved_at, coordinator_approved_by, updated_at, requirement_ids",
-        ExpressionAttributeNames: { "#st": "status" },
-      })
-    );
-    const allHandovers = (handoversRes.Items ?? []) as Handover[];
+    const allHandovers = await this.queryAllPages<Handover>({
+      TableName: handoversTable,
+      IndexName: "OrganisationIndex",
+      KeyConditionExpression: "organisation_id = :orgId",
+      ProjectionExpression:
+        "handover_id, organisation_id, #st, sender_user_id, recipient_user_ids, acknowledged_at, coordinator_approved_at, coordinator_approved_by, updated_at, requirement_ids",
+      ExpressionAttributeNames: { "#st": "status" },
+      ExpressionAttributeValues: { ":orgId": meta.organisation_id },
+    });
     const handovers = filterHandoversForOrganisation(
       allHandovers,
       members,
@@ -445,23 +426,42 @@ export class DynamoDataStore implements ContinuityDataStore {
     return proc;
   }
 
+  private async queryAllPages<T>(
+    input: ConstructorParameters<typeof QueryCommand>[0]
+  ): Promise<T[]> {
+    const results: T[] = [];
+    let exclusiveStartKey: Record<string, unknown> | undefined;
+    do {
+      const res = await this.doc.send(
+        new QueryCommand({
+          ...input,
+          ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+        })
+      );
+      if (res.Items) {
+        results.push(...(res.Items as T[]));
+      }
+      exclusiveStartKey = res.LastEvaluatedKey as
+        | Record<string, unknown>
+        | undefined;
+    } while (exclusiveStartKey);
+    return results;
+  }
+
   private async queryOrgItems(
     tableName: string,
     pk: string,
     skPrefix?: string
   ): Promise<Array<Record<string, unknown>>> {
-    const res = await this.doc.send(
-      new QueryCommand({
-        TableName: tableName,
-        KeyConditionExpression: skPrefix
-          ? "PK = :pk AND begins_with(SK, :prefix)"
-          : "PK = :pk",
-        ExpressionAttributeValues: skPrefix
-          ? { ":pk": pk, ":prefix": skPrefix }
-          : { ":pk": pk },
-      })
-    );
-    return (res.Items ?? []) as Array<Record<string, unknown>>;
+    return this.queryAllPages<Record<string, unknown>>({
+      TableName: tableName,
+      KeyConditionExpression: skPrefix
+        ? "PK = :pk AND begins_with(SK, :prefix)"
+        : "PK = :pk",
+      ExpressionAttributeValues: skPrefix
+        ? { ":pk": pk, ":prefix": skPrefix }
+        : { ":pk": pk },
+    });
   }
 }
 
@@ -570,6 +570,7 @@ export async function seedSuccessionData(options: {
             TableName: handoversTable,
             Item: {
               ...handover,
+              organisation_id: orgId,
               sender_user_id:
                 cognitoSubs[handover.sender_user_id] ?? handover.sender_user_id,
               recipient_user_ids: handover.recipient_user_ids.map(

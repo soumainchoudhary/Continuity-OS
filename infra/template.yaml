@@ -72,12 +72,22 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/continuityos/${AWS::StackName}/functions'
-      RetentionInDays: 7
+      RetentionInDays: 90
 
   UserPool:
     Type: AWS::Cognito::UserPool
     Properties:
       UserPoolTier: LITE
+      MfaConfiguration: OPTIONAL
+      EnabledMfas:
+        - SOFTWARE_TOKEN_MFA
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
       AutoVerifiedAttributes:
@@ -108,15 +118,15 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       DefaultRouteSettings:
-        ThrottlingRateLimit: 5
-        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 25
+        ThrottlingBurstLimit: 50
       RouteSettings:
         'POST /handovers/{handoverId}/ai-summary':
-          ThrottlingRateLimit: 1
-          ThrottlingBurstLimit: 2
+          ThrottlingRateLimit: 3
+          ThrottlingBurstLimit: 5
         'POST /handovers/{handoverId}/ai-interview':
-          ThrottlingRateLimit: 1
-          ThrottlingBurstLimit: 2
+          ThrottlingRateLimit: 3
+          ThrottlingBurstLimit: 5
       CorsConfiguration:
         AllowOrigins:
           - !Ref FrontendOrigin
@@ -128,6 +138,7 @@ Resources:
           - GET
           - POST
           - PATCH
+          - DELETE
           - OPTIONS
         MaxAge: 300
       Auth:
@@ -155,6 +166,8 @@ Resources:
           AttributeType: S
         - AttributeName: status
           AttributeType: S
+        - AttributeName: organisation_id
+          AttributeType: S
       KeySchema:
         - AttributeName: handover_id
           KeyType: HASH
@@ -171,11 +184,19 @@ Resources:
               KeyType: HASH
           Projection:
             ProjectionType: ALL
+        - IndexName: OrganisationIndex
+          KeySchema:
+            - AttributeName: organisation_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
 
   AttachmentsTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       AttributeDefinitions:
         - AttributeName: handover_id
           AttributeType: S
@@ -191,6 +212,8 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       AttributeDefinitions:
         - AttributeName: handover_id
           AttributeType: S
@@ -293,15 +316,17 @@ Resources:
                 - !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action:
-                - dynamodb:Scan
-              Resource:
-                - !GetAtt HandoversTable.Arn
-            - Effect: Allow
-              Action:
                 - s3:PutObject
                 - s3:GetObject
                 - s3:GetObjectVersion
+                - s3:DeleteObject
               Resource: !Sub '${AttachmentsBucket.Arn}/*'
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminGetUser
+                - cognito-idp:AdminDisableUser
+              Resource: !GetAtt UserPool.Arn
             - !If
               - EnableBedrock
               - Effect: Allow
@@ -339,6 +364,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /{proxy+}
             Method: PATCH
+        ApiDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: DELETE
 
 Outputs:
   ApiUrl:

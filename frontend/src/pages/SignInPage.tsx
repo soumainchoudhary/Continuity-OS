@@ -1,6 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { apiClient } from "../api/client";
-import { signInCognitoSrp } from "../auth/cognito";
+import {
+  confirmCognitoPasswordReset,
+  requestCognitoPasswordReset,
+  signInCognitoSrp,
+} from "../auth/cognito";
 import type {
   AppMode,
   SuccessionMember,
@@ -34,6 +38,11 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetMode, setResetMode] = useState<"none" | "request" | "confirm">("none");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [legalView, setLegalView] = useState<"none" | "terms" | "privacy">("none");
   const [loading, setLoading] = useState(isLocalDev);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,12 +118,47 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
   async function handleCognitoLogin(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       await signInCognitoSrp(email, password);
       await onSignedIn();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cognito sign-in failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRequestReset(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      await requestCognitoPasswordReset(email);
+      setResetMode("confirm");
+      setNotice("Verification code sent to your email.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Password reset failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmReset(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      await confirmCognitoPasswordReset(email, resetCode, newPassword);
+      setResetMode("none");
+      setResetCode("");
+      setNewPassword("");
+      setNotice("Password updated. Sign in with your new password.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reset confirmation failed.");
     } finally {
       setSubmitting(false);
     }
@@ -169,6 +213,7 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
           <h1>Sign in</h1>
 
           {error && <div className="alert-error">{error}</div>}
+          {notice && <div className="alert-success">{notice}</div>}
 
           {isLocalDev ? (
             loading ? (
@@ -227,6 +272,60 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
                 ))}
               </div>
             )
+          ) : resetMode === "request" ? (
+            <form onSubmit={handleRequestReset} className="form-grid">
+              <label>
+                <small style={{ display: "block", marginBottom: 4 }}>Account Email</small>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@organisation.org"
+                />
+              </label>
+              <button type="submit" disabled={submitting}>
+                {submitting ? "Sending..." : "Send Reset Code"}
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => setResetMode("none")}
+              >
+                Back to Sign in
+              </button>
+            </form>
+          ) : resetMode === "confirm" ? (
+            <form onSubmit={handleConfirmReset} className="form-grid">
+              <label>
+                <small style={{ display: "block", marginBottom: 4 }}>Verification Code</small>
+                <input
+                  required
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value)}
+                />
+              </label>
+              <label>
+                <small style={{ display: "block", marginBottom: 4 }}>New Password</small>
+                <input
+                  type="password"
+                  required
+                  minLength={12}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={submitting}>
+                {submitting ? "Updating..." : "Confirm New Password"}
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => setResetMode("none")}
+              >
+                Cancel
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleCognitoLogin} className="form-grid">
               <label>
@@ -251,7 +350,50 @@ export function SignInPage({ mode, onSignedIn }: SignInPageProps) {
               <button type="submit" disabled={submitting}>
                 {submitting ? "Signing in..." : "Sign in"}
               </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => setResetMode("request")}
+              >
+                Forgot password?
+              </button>
             </form>
+          )}
+
+          <div style={{ marginTop: 18, display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="quiet btn-sm"
+              onClick={() => setLegalView(legalView === "terms" ? "none" : "terms")}
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              className="quiet btn-sm"
+              onClick={() => setLegalView(legalView === "privacy" ? "none" : "privacy")}
+            >
+              Privacy Policy
+            </button>
+          </div>
+          {legalView === "terms" && (
+            <div className="card" style={{ marginTop: 10 }}>
+              <small>
+                <strong>Terms of Service:</strong> Authorised organisational use only.
+                Do not store credentials, private keys, or API secrets in handovers.
+                All lifecycle events are logged for compliance auditability.
+              </small>
+            </div>
+          )}
+          {legalView === "privacy" && (
+            <div className="card" style={{ marginTop: 10 }}>
+              <small>
+                <strong>Privacy Policy:</strong> ContinuityOS processes member
+                names, work emails, and handover records strictly for succession
+                continuity. No third-party ad trackers are used. Members can export
+                or delete personal data in-app under Privacy &amp; Data Rights.
+              </small>
+            </div>
           )}
         </section>
       </div>

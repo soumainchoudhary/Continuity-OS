@@ -4,7 +4,11 @@ import { apiClient } from "../api/client";
 import { KnowledgeDebtPanel } from "../features/knowledge-debt/KnowledgeDebtPanel";
 import type { KnowledgeRequirementView, ReadinessReport } from "../types/api";
 
-export function DashboardPage() {
+export function DashboardPage({
+  currentUserDesignation = "coordinator",
+}: {
+  currentUserDesignation?: "outgoing" | "incoming" | "coordinator";
+}) {
   const navigate = useNavigate();
   const [report, setReport] = useState<ReadinessReport | null>(null);
   const [requirements, setRequirements] = useState<KnowledgeRequirementView[]>(
@@ -67,8 +71,9 @@ export function DashboardPage() {
     let mime: string;
     if (format === "csv") {
       const esc = (v: unknown) => {
-        const s = String(v ?? "");
-        return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+        const raw = String(v ?? "");
+        const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+        return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
       };
       const lines = [
         [
@@ -128,7 +133,11 @@ export function DashboardPage() {
         )
       }
       onOpenSimulator={() => navigate("/simulator")}
-      onExportAudit={(fmt) => void handleExportAudit(fmt)}
+      onExportAudit={
+        currentUserDesignation === "coordinator"
+          ? (fmt) => void handleExportAudit(fmt)
+          : undefined
+      }
     />
   );
 }

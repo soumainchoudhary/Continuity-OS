@@ -661,3 +661,60 @@ test("Segregation of duties, audit queue, Pending Approval badge, backup_departi
   assert.ok(Array.isArray(auditPayload.activity_events));
   assert.ok(auditPayload.activity_events.length >= 2);
 });
+
+test("P0 hardening: /audit-export requires coordinator role and DSAR /privacy/export + /privacy/me anonymises PII", async () => {
+  const store = new MemoryDataStore({ presetId: "plant-lab-compliance" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: false,
+    store,
+  });
+  const arisToken = await loginAs(deps, "lab-aris");
+
+  const deniedExport = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/audit-export",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(deniedExport.statusCode, 403);
+
+  const personalExport = await handleApiRequest(
+    {
+      method: "GET",
+      path: "/privacy/export",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(personalExport.statusCode, 200);
+  assert.equal(
+    (personalExport.body as { member: { member_id: string } }).member.member_id,
+    "lab-aris"
+  );
+
+  const eraseRes = await handleApiRequest(
+    {
+      method: "DELETE",
+      path: "/privacy/me",
+      query: {},
+      headers: { authorization: `Bearer ${arisToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(eraseRes.statusCode, 200);
+  assert.equal((eraseRes.body as { deleted: boolean }).deleted, true);
+
+  const membersAfter = await store.listMembers();
+  const erasedMember = membersAfter.find((m) => m.member_id === "lab-aris");
+  assert.equal(erasedMember?.name, "Deleted User");
+  assert.equal(erasedMember?.email, "deleted+lab-aris@redacted.invalid");
+  assert.equal(erasedMember?.cognito_sub, null);
+});

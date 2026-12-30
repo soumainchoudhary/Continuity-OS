@@ -43,6 +43,7 @@ export interface ReferenceLink {
 
 export interface Handover {
   handover_id: string;
+  organisation_id?: string;
   title: string;
   description: string;
   category?: string;

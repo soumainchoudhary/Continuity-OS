@@ -8,6 +8,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { HandoverDetailPage } from "./pages/HandoverDetailPage";
 import { HandoverFormPage } from "./pages/HandoverFormPage";
 import { KnowledgeVaultPage } from "./pages/KnowledgeVaultPage";
+import { PrivacyPage, TermsPage } from "./pages/LegalPages";
 import { SignInPage } from "./pages/SignInPage";
 import { SimulatorPage } from "./pages/SimulatorPage";
 import { WorkspaceSetupPage } from "./pages/WorkspaceSetupPage";
@@ -102,7 +103,15 @@ export function App() {
         onSignOut={() => void handleSignOut()}
       >
         <Routes>
-          <Route path="/" element={<DashboardPage key={workspace.organisation_id} />} />
+          <Route
+            path="/"
+            element={
+              <DashboardPage
+                key={workspace.organisation_id}
+                currentUserDesignation={user.designation}
+              />
+            }
+          />
           <Route
             path="/vault"
             element={
@@ -155,6 +164,11 @@ export function App() {
                 onWorkspaceMutated={loadSession}
               />
             }
+          />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route
+            path="/privacy"
+            element={<PrivacyPage onErased={handleSignOut} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -224,22 +224,39 @@ export function HandoverFormPage({
     setError(null);
     setNotice(null);
     try {
-      const draft = savedHandover ?? (await saveDraft());
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 1) {
-        bin += String.fromCharCode(bytes[i]);
+      const contentType = file.type || "text/plain";
+      if (
+        contentType.startsWith("text/") ||
+        contentType === "application/json"
+      ) {
+        const textSample = await file.text();
+        const fileSecrets = detectSensitiveContent([textSample]);
+        if (fileSecrets.length > 0) {
+          throw new Error(
+            `Blocked potential secret in "${file.name}" (${fileSecrets.join(", ")}). Remove credentials before uploading.`
+          );
+        }
       }
-      const base64 = btoa(bin);
+
+      const draft = savedHandover ?? (await saveDraft());
+      let base64: string | undefined;
+      if (appConfig.mode === "local") {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 1) {
+          bin += String.fromCharCode(bytes[i]);
+        }
+        base64 = btoa(bin);
+      }
+
       const { attachment, upload_url } = await apiClient.createAttachmentUpload(
         draft.handover_id,
         {
           file_name: file.name,
-          content_type: file.type || "text/plain",
+          content_type: contentType,
           size_bytes: file.size,
-          content_base64:
-            appConfig.mode === "local" ? base64 : undefined,
+          content_base64: base64,
         }
       );
 

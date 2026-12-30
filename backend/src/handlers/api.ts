@@ -31,6 +31,10 @@ import { AttachmentService } from "../services/attachmentService";
 import { AuthService } from "../services/authService";
 import { BedrockAiService } from "../services/bedrockService";
 import {
+  AwsCognitoProvisioner,
+  type CognitoUserProvisioner,
+} from "../services/cognitoProvisioner";
+import {
   HttpError,
   type AppMode,
   type AuditReport,
@@ -63,6 +67,7 @@ export interface ApiDependencies {
   auth: AuthService;
   attachments: AttachmentService;
   ai: BedrockAiService;
+  cognito?: CognitoUserProvisioner;
 }
 
 export function createApiDependencies(params: {
@@ -70,6 +75,7 @@ export function createApiDependencies(params: {
   bedrockEnabled: boolean;
   store: ContinuityDataStore;
   ai?: BedrockAiService;
+  cognito?: CognitoUserProvisioner;
 }): ApiDependencies {
   return {
     mode: params.mode,
@@ -78,6 +84,7 @@ export function createApiDependencies(params: {
     auth: new AuthService(params.mode, params.store),
     attachments: new AttachmentService(params.mode, params.store),
     ai: params.ai ?? new BedrockAiService(params.bedrockEnabled),
+    cognito: params.cognito ?? new AwsCognitoProvisioner(params.mode),
   };
 }
 
@@ -336,8 +343,15 @@ export async function handleApiRequest(
       });
     }
 
-    // Compliance & Transition Audit Export
+    // Compliance & Transition Audit Export (Coordinators only)
     if (method === "GET" && normalizedPath === "/audit-export") {
+      if (memberProfile.designation !== "coordinator") {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only workspace coordinators can export the organisation audit trail."
+        );
+      }
       const snapshot = await deps.store.loadSuccessionSnapshot();
       const report = calculateReadinessReport({
         organisationId: snapshot.organisationId,
@@ -417,6 +431,42 @@ export async function handleApiRequest(
       return json(200, auditReport);
     }
 
+    // GDPR / CCPA Self-Service Data Export & Erasure
+    if (method === "GET" && normalizedPath === "/privacy/export") {
+      const [outgoing, incoming] = await Promise.all([
+        deps.store.listHandoversBySender(caller.userId),
+        deps.store.listHandoversByRecipient(caller.userId),
+      ]);
+      const handovers = Array.from(
+        new Map(
+          [...outgoing, ...incoming].map((h) => [h.handover_id, h])
+        ).values()
+      );
+      return json(200, {
+        exported_at: new Date().toISOString(),
+        member: memberProfile,
+        workspace: workspaceMeta,
+        handovers,
+      });
+    }
+
+    if (method === "DELETE" && normalizedPath === "/privacy/me") {
+      const originalEmail = memberProfile.email;
+      const anonymised = await deps.store.upsertMember({
+        ...memberProfile,
+        name: "Deleted User",
+        email: `deleted+${memberProfile.member_id}@redacted.invalid`,
+        role_title: "Former Member",
+        cognito_sub: null,
+      });
+      await deps.cognito?.disableUser(originalEmail);
+      return json(200, {
+        deleted: true,
+        member_id: anonymised.member_id,
+        anonymised_at: new Date().toISOString(),
+      });
+    }
+
     // Admin Workspace Configuration (Coordinators only)
     const adminMatch = normalizedPath.match(
       /^\/admin\/(departments|members|requirements|processes)$/
@@ -442,6 +492,15 @@ export async function handleApiRequest(
         const snap = await deps.store.loadSuccessionSnapshot();
         if (!snap.departments.some((d) => d.department_id === member.department_id)) {
           throw new HttpError(400, "VALIDATION_ERROR", "Unknown department_id.");
+        }
+        if (deps.mode === "aws" && !member.cognito_sub && deps.cognito) {
+          const provisionedSub = await deps.cognito.ensureUser(
+            member.email,
+            member.name
+          );
+          if (provisionedSub) {
+            member.cognito_sub = provisionedSub;
+          }
         }
         return json(200, await deps.store.upsertMember(member));
       }
@@ -572,6 +631,7 @@ export async function handleApiRequest(
         const now = new Date().toISOString();
         const handover: Handover = {
           handover_id: randomUUID(),
+          organisation_id: workspaceMeta.organisation_id,
           title: input.title ?? "",
           description: input.description ?? "",
           category: input.category,

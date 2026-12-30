@@ -1,6 +1,8 @@
 import { Amplify } from "aws-amplify";
 import {
+  confirmResetPassword,
   fetchAuthSession,
+  resetPassword,
   signIn,
   signOut,
 } from "aws-amplify/auth";
@@ -102,4 +104,22 @@ export async function signOutSession(modeOverride?: "local" | "aws"): Promise<vo
   }
   ensureAmplifyConfigured();
   await signOut();
+}
+
+export async function requestCognitoPasswordReset(email: string): Promise<void> {
+  ensureAmplifyConfigured();
+  await resetPassword({ username: email.trim() });
+}
+
+export async function confirmCognitoPasswordReset(
+  email: string,
+  confirmationCode: string,
+  newPassword: string
+): Promise<void> {
+  ensureAmplifyConfigured();
+  await confirmResetPassword({
+    username: email.trim(),
+    confirmationCode: confirmationCode.trim(),
+    newPassword,
+  });
 }

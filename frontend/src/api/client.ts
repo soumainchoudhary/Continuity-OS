@@ -203,6 +203,17 @@ export const apiClient = {
     return apiRequest<AuditReport>("/audit-export");
   },
 
+  exportMyData() {
+    return apiRequest<Record<string, unknown>>("/privacy/export");
+  },
+
+  eraseMyData() {
+    return apiRequest<{ deleted: boolean; member_id: string; anonymised_at: string }>(
+      "/privacy/me",
+      { method: "DELETE" }
+    );
+  },
+
   upsertDepartment(payload: { department_id?: string; name: string; description: string }) {
     return apiRequest<Department>("/admin/departments", {
       method: "POST",
