@@ -138,15 +138,30 @@ test("AI Exit Interview: valid Bedrock response, invalid JSON, timeout, and edit
     /invalid JSON/i
   );
 
-  const timeoutAi = new BedrockAiService(true, "m", 20, {
-    async send(_c, opts) {
-      return await new Promise((_res, rej) => {
-        opts?.abortSignal?.addEventListener("abort", () =>
-          rej(new Error("timed out"))
-        );
-      });
+  const timeoutAi = new BedrockAiService(
+    true,
+    "m",
+    20,
+    {
+      async send(_c, opts) {
+        return await new Promise((_res, rej) => {
+          const keepAlive = setTimeout(
+            () => rej(new Error("fallback timeout")),
+            500
+          );
+          opts?.abortSignal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(keepAlive);
+              rej(new Error("timed out"));
+            },
+            { once: true }
+          );
+        });
+      },
     },
-  });
+    0
+  );
   await assert.rejects(
     () =>
       timeoutAi.conductExitInterview(handover, {
