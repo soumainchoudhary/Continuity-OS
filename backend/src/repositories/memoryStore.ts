@@ -246,6 +246,14 @@ export class MemoryDataStore implements ContinuityDataStore {
     return structuredClone(next);
   }
 
+  async deleteHandover(handoverId: string): Promise<void> {
+    const idx = this.handovers.findIndex((h) => h.handover_id === handoverId);
+    if (idx < 0) {
+      throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+    }
+    this.handovers.splice(idx, 1);
+  }
+
   async putAttachmentRecord(attachment: Attachment): Promise<void> {
     const idx = this.attachments.findIndex(
       (a) =>

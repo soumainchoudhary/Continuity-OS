@@ -171,6 +171,18 @@ export function HandoverDetailPage({
     }
   }
 
+  async function handleDeleteDraft() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiClient.deleteDraftHandover(handover.handover_id);
+      navigate("/vault");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete draft failed.");
+      setBusy(false);
+    }
+  }
+
   async function handleGenerateAiSummary() {
     setBusy(true);
     setError(null);
@@ -238,16 +250,26 @@ export function HandoverDetailPage({
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {canEdit && (
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  `/handovers/${encodeURIComponent(handover.handover_id)}/edit`
-                )
-              }
-            >
-              Edit Draft
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/handovers/${encodeURIComponent(handover.handover_id)}/edit`
+                  )
+                }
+              >
+                Edit Draft
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => void handleDeleteDraft()}
+              >
+                Delete Draft
+              </button>
+            </>
           )}
           {canAck && (
             <>

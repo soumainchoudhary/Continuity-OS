@@ -44,6 +44,7 @@ export interface ContinuityDataStore {
     updates: Partial<Handover>,
     expectedUpdatedAt: string
   ): Promise<Handover>;
+  deleteHandover(handoverId: string): Promise<void>;
   putAttachmentRecord(attachment: Attachment): Promise<void>;
   getAttachmentById(
     handoverId: string,

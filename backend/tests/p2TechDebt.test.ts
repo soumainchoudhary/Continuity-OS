@@ -4,6 +4,10 @@ import test from "node:test";
 import { createApiDependencies, handleApiRequest } from "../src/handlers/api";
 import { MemoryDataStore } from "../src/repositories/memoryStore";
 import { AuthService } from "../src/services/authService";
+import {
+  BedrockAiService,
+  type BedrockClientLike,
+} from "../src/services/bedrockService";
 
 test("P2 AuthService uses ephemeral runtime secret instead of static hardcoded string", async () => {
   const store = new MemoryDataStore({ presetId: "aster-society" });
@@ -322,4 +326,125 @@ test("High-priority fixes: all routes return x-request-id and DSAR export includ
     handovers.some((h) => h.handover_id === "aster-approvals"),
     "Expected Acknowledged incoming handover in DSAR export"
   );
+});
+
+test("Medium blockers: AI summary caches per version, last coordinator cannot self-erase, and Draft handovers can be deleted", async () => {
+  let bedrockCalls = 0;
+  const mockClient: BedrockClientLike = {
+    async send() {
+      bedrockCalls += 1;
+      return {
+        output: {
+          message: {
+            content: [
+              {
+                text: JSON.stringify({
+                  summary: "Cached summary",
+                  completed_work: [],
+                  pending_tasks: [],
+                  blockers: [],
+                  decisions: [],
+                  open_questions: [],
+                  missing_information: [],
+                }),
+              },
+            ],
+          },
+        },
+      };
+    },
+  };
+  const store = new MemoryDataStore({ presetId: "aster-society" });
+  const deps = createApiDependencies({
+    mode: "local",
+    bedrockEnabled: true,
+    store,
+    ai: new BedrockAiService(true, "m", 2000, mockClient, 0),
+  });
+
+  const linaLogin = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/auth/local-login",
+      query: {},
+      headers: {},
+      body: { memberId: "aster-lina" },
+    },
+    deps
+  );
+  const linaToken = (linaLogin.body as { token: string }).token;
+
+  const noorLogin = await handleApiRequest(
+    {
+      method: "POST",
+      path: "/auth/local-login",
+      query: {},
+      headers: {},
+      body: { memberId: "aster-noor" },
+    },
+    deps
+  );
+  const noorToken = (noorLogin.body as { token: string }).token;
+
+  // 1. AI summary caches for same updated_at
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers/aster-sponsors/ai-summary",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: {},
+    },
+    deps
+  );
+  await handleApiRequest(
+    {
+      method: "POST",
+      path: "/handovers/aster-sponsors/ai-summary",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: {},
+    },
+    deps
+  );
+  assert.equal(bedrockCalls, 1);
+
+  // 2. Sole coordinator (aster-noor) cannot delete own account via /privacy/me
+  const soleCoordErase = await handleApiRequest(
+    {
+      method: "DELETE",
+      path: "/privacy/me",
+      query: {},
+      headers: { authorization: `Bearer ${noorToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(soleCoordErase.statusCode, 409);
+
+  // 3. Draft handover can be deleted by sender, Shared handover cannot
+  const delShared = await handleApiRequest(
+    {
+      method: "DELETE",
+      path: "/handovers/aster-exhibition",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(delShared.statusCode, 409);
+
+  const delDraft = await handleApiRequest(
+    {
+      method: "DELETE",
+      path: "/handovers/aster-sponsors",
+      query: {},
+      headers: { authorization: `Bearer ${linaToken}` },
+      body: undefined,
+    },
+    deps
+  );
+  assert.equal(delDraft.statusCode, 200);
+  assert.equal((delDraft.body as { deleted: boolean }).deleted, true);
 });

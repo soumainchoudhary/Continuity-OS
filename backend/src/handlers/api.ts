@@ -551,6 +551,22 @@ export async function handleApiRequest(
     }
 
     if (method === "DELETE" && normalizedPath === "/privacy/me") {
+      if (memberProfile.designation === "coordinator") {
+        const allMembers = await deps.store.listMembers();
+        const otherCoordinator = allMembers.some(
+          (m) =>
+            m.member_id !== memberProfile.member_id &&
+            m.designation === "coordinator" &&
+            !m.email.endsWith("@redacted.invalid")
+        );
+        if (!otherCoordinator) {
+          throw new HttpError(
+            409,
+            "CONFLICT",
+            "Assign another workspace coordinator before deleting the last coordinator account."
+          );
+        }
+      }
       const originalEmail = memberProfile.email;
       const anonymised = await deps.store.upsertMember({
         ...memberProfile,
@@ -900,6 +916,16 @@ export async function handleApiRequest(
         });
         return json(200, updated);
       }
+
+      if (method === "DELETE") {
+        const existing = await deps.store.getHandoverById(handoverId);
+        if (!existing) {
+          throw new HttpError(404, "NOT_FOUND", "Handover not found.");
+        }
+        assertCanEditHandover(caller.userId, existing);
+        await deps.store.deleteHandover(handoverId);
+        return json(200, { deleted: true, handover_id: handoverId });
+      }
     }
 
     // Per-Task Status Toggle (Sender while Draft, Recipient while Shared)
@@ -1125,7 +1151,22 @@ export async function handleApiRequest(
 
       if (action === "ai-summary") {
         assertCanReadHandover(caller.userId, existing, memberProfile.designation);
-        return json(200, await deps.ai.generateSummary(existing));
+        if (
+          req.query.force !== "true" &&
+          existing.ai_summary &&
+          existing.ai_summary_updated_at === existing.updated_at
+        ) {
+          return json(200, existing.ai_summary);
+        }
+        const summary = await deps.ai.generateSummary(existing);
+        await deps.store
+          .updateHandoverRecord(
+            handoverId,
+            { ai_summary: summary, ai_summary_updated_at: existing.updated_at },
+            existing.updated_at
+          )
+          .catch(() => undefined);
+        return json(200, summary);
       }
 
       if (action === "ai-interview") {

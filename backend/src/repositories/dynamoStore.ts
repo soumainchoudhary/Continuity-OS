@@ -229,6 +229,16 @@ export class DynamoDataStore implements ContinuityDataStore {
     }
   }
 
+  async deleteHandover(handoverId: string): Promise<void> {
+    const { handoversTable } = getTables();
+    await this.doc.send(
+      new DeleteCommand({
+        TableName: handoversTable,
+        Key: { handover_id: handoverId },
+      })
+    );
+  }
+
   async putAttachmentRecord(attachment: Attachment): Promise<void> {
     const { attachmentsTable } = getTables();
     await this.doc.send(

@@ -380,6 +380,13 @@ export const apiClient = {
     );
   },
 
+  deleteDraftHandover(handoverId: string) {
+    return apiRequest<{ deleted: boolean; handover_id: string }>(
+      `/handovers/${encodeURIComponent(handoverId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   requestAiSummary(handoverId: string) {
     return apiRequest<AiSummaryOutput>(
       `/handovers/${encodeURIComponent(handoverId)}/ai-summary`,

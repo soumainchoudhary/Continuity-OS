@@ -62,6 +62,8 @@ export interface Handover {
   review_comment?: string | null;
   coordinator_approved_at?: string | null;
   coordinator_approved_by?: string | null;
+  ai_summary?: AiSummaryOutput | null;
+  ai_summary_updated_at?: string | null;
   created_at: string;
   updated_at: string;
   shared_at: string | null;
